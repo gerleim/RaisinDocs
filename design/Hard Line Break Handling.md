@@ -87,6 +87,12 @@ confirmed A1 and A10 with a throwaway UI test.
   `DocsCanvas.ConvertPastedHtml`, which passes `HardBreak = _hardBreak`. Both modes. Tests:
   `HardBreakEditingTests.PastedHtml_UsesTheHardBreakSetting`, which calls the conversion
   directly: going through Ctrl+V would mean writing to the system clipboard.
+- **B7.** Colour stops at the start of a hard-break marker, all of a trailing-spaces marker
+  rather than all but its first space: the background (`DrawInlineColorBackground`) and the block
+  foreground (`ApplyColorSpans`) now share `RenderingContext.HardBreakClip`, built on
+  `GetTrailingHardBreakStart`. A `\` marker clips where it did. Print is left as it is
+  (deferred). Tests: `MarkdownParserTests.GetTrailingHardBreakStart_FindsTheWholeMarker`; no test
+  hook reads drawn backgrounds, so the pixels themselves are checked by eye, not by a test.
 
 ## How to test
 
@@ -287,7 +293,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Now | Shift+Enter inside `**fo|o**` gives `**fo\` / `o**`; visual mode shows the `**`. CommonMark renders it bold |
 | Expected | Either pair emphasis across hard breaks, or have Shift+Enter close and reopen the style (`**fo**\` / `**o**`). The second is local and much cheaper |
 
-### B7. Background clip in source mode is one character short *(audit)*
+### B7. Background clip in source mode is one character short *(done, see Done)*
 
 | | |
 |---|---|

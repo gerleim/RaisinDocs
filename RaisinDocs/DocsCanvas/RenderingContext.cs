@@ -1325,14 +1325,22 @@ public partial class DocsCanvas
             return brush;
         }
 
+        /// <summary>
+        /// Where colour stops on a line ending in a hard break: at the start of its marker, all of
+        /// a trailing-spaces marker and not just its last space. <see cref="int.MaxValue"/> otherwise.
+        /// </summary>
+        private static int HardBreakClip(ParsedBlock parsed, string blockText)
+        {
+            int start = MarkdownParser.GetTrailingHardBreakStart(parsed, blockText);
+            return start >= 0 ? start : int.MaxValue;
+        }
+
         private void ApplyColorSpans(FormattedText ft, VisualLine vl, ParsedBlock parsed, string blockText)
         {
             if (parsed.ColorSpans == null && parsed.BlockColor == null) return;
             if (parsed.Kind is BlockKind.FencedCodeLine or BlockKind.IndentedCodeLine) return;
 
-            int hardBreakClip = MarkdownParser.IsTrailingHardBreak(parsed, blockText)
-                ? MarkdownParser.GetContentEnd(blockText) - 1
-                : int.MaxValue;
+            int hardBreakClip = HardBreakClip(parsed, blockText);
 
             if (parsed.BlockColor?.Foreground is { } blockFg)
             {
@@ -1933,9 +1941,7 @@ public partial class DocsCanvas
                 blockText = _doc.Document.GetBlockText(vl.BlockIndex);
             }
 
-            int hardBreakClip = MarkdownParser.IsTrailingHardBreak(parsed, blockText)
-                ? MarkdownParser.GetContentEnd(blockText) - 1
-                : int.MaxValue;
+            int hardBreakClip = HardBreakClip(parsed, blockText);
             int vlEnd = vl.StartOffset + vl.Length;
 
             foreach (var cs in colorSpans)

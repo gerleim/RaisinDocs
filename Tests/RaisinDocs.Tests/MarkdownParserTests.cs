@@ -1960,6 +1960,23 @@ public class MarkdownParserTests
         MarkdownParser.GetContentEnd("<!--@bg:red-->hello  <!--/@bg-->").Should().Be(21);
     }
 
+    // --- GetTrailingHardBreakStart: where the marker begins, which is where colour stops ---
+
+    [Theory]
+    [InlineData("hello\\", 5)]
+    [InlineData("hello  ", 5)]
+    [InlineData("hello    ", 5)]
+    [InlineData("<!--@bg:red-->hello\\<!--/@bg-->", 19)]
+    [InlineData("<!--@bg:red-->hello   <!--/@bg-->", 19)]
+    [InlineData("hello", -1)]
+    [InlineData("hello ", -1)]
+    [InlineData("hello\\\\", -1)]
+    [InlineData("`code\\`", -1)]
+    public void GetTrailingHardBreakStart_FindsTheWholeMarker(string text, int expected)
+    {
+        MarkdownParser.GetTrailingHardBreakStart(ParseBlocks(text)[0], text).Should().Be(expected);
+    }
+
     // --- Theme parsing ---
 
     [Fact]
