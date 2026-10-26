@@ -158,6 +158,71 @@ public class HardBreakEditingTests
         canvas.TestGetBlockText(0).Should().Be("C:\\\\");
     }
 
+    // --- A6: Shift+Enter adds a marker only where a break can go, and only when one is missing ---
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void ShiftEnter_InFencedCode_EndsTheLineWithoutMarker(DocsCanvas.EditMode mode)
+    {
+        var canvas = CreateCanvas("```\ncode\n```", mode);
+        canvas.TestSetCursor(1, 4);
+
+        canvas.TestHandleEnter(shift: true);
+
+        Text(canvas).Should().Be("```\ncode\n\n```");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void ShiftEnter_InIndentedCode_EndsTheLineWithoutMarker(DocsCanvas.EditMode mode)
+    {
+        var canvas = CreateCanvas("    code", mode);
+        canvas.TestSetCursor(0, 8);
+
+        canvas.TestHandleEnter(shift: true);
+
+        canvas.TestGetBlockText(0).Should().Be("    code");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void ShiftEnter_AfterEscapedBackslash_AddsTheMarker(DocsCanvas.EditMode mode)
+    {
+        // "C:\\" ends in an escaped backslash, not a hard break.
+        var canvas = CreateCanvas("C:\\\\", mode);
+        canvas.TestSetCursor(0, 4);
+
+        canvas.TestHandleEnter(shift: true);
+
+        canvas.TestGetBlockText(0).Should().Be("C:\\\\\\");
+    }
+
+    [StaFact]
+    public void ShiftEnter_AfterHardBreak_AddsNoSecondMarker()
+    {
+        var canvas = CreateCanvas("foo\\", DocsCanvas.EditMode.Source);
+        canvas.TestSetCursor(0, 4);
+
+        canvas.TestHandleEnter(shift: true);
+
+        canvas.TestGetBlockText(0).Should().Be("foo\\");
+    }
+
+    [StaFact]
+    public void ShiftEnter_AfterBreakInTheOtherStyle_AddsNoSecondMarker()
+    {
+        // Two trailing spaces are already a break when the style is the backslash.
+        var canvas = CreateCanvas("foo  ", DocsCanvas.EditMode.Source);
+        canvas.TestSetCursor(0, 5);
+
+        canvas.TestHandleEnter(shift: true);
+
+        canvas.TestGetBlockText(0).Should().Be("foo  ");
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

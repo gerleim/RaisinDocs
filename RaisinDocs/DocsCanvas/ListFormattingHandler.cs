@@ -43,13 +43,14 @@ internal class ListFormattingHandler
         if (hadSelection) _editing.DeleteSelectedContent();
         if (shift)
         {
-            var blockKind = MarkdownParser.ClassifyBlock(_doc.GetBlockText(_doc.Document.CursorBlock));
-            bool isHeading = blockKind >= BlockKind.Heading1 && blockKind <= BlockKind.Heading6;
-            if (!isHeading)
+            // Code and headings cannot hold a hard break: there the line just ends.
+            var parsed = ParseCursorBlock(hadSelection);
+            if (parsed != null && parsed.Kind is not (>= BlockKind.Heading1 and <= BlockKind.Heading6
+                or BlockKind.FencedCodeLine or BlockKind.IndentedCodeLine))
             {
                 string marker = _hardBreakProvider.CurrentHardBreak == DocsCanvas.HardBreakStyle.Backslash ? "\\" : "  ";
                 string beforeCursor = _doc.GetBlockText(_doc.Document.CursorBlock)[.._doc.Document.CursorOffset];
-                if (!beforeCursor.EndsWith(marker))
+                if (!MarkdownParser.IsTrailingHardBreak(parsed, beforeCursor))
                     _doc.Document.Paste(marker);
             }
             _doc.Document.InsertParagraphBreak();
@@ -170,20 +171,13 @@ internal class ListFormattingHandler
     /// half, whose line it still ends. Only a real hard break goes - not a backslash in code, an
     /// escaped one, or one ending a heading, which cannot hold a break.
     /// </summary>
-    /// <param name="hadSelection">
-    /// Whether Enter first deleted a selection. In source mode that does not invalidate the parse,
-    /// so the block is parsed afresh.
-    /// </param>
+    /// <param name="hadSelection">Whether Enter first deleted a selection; see <see cref="ParseCursorBlock"/>.</param>
     private void StripTrailingHardBreak(bool hadSelection)
     {
-        int block = _doc.Document.CursorBlock;
-        var parsedBlocks = hadSelection || _parsed.ParsedBlocks == null
-            ? MarkdownParser.Parse(_doc.GetBlockText, _doc.BlockCount)
-            : _parsed.ParsedBlocks;
-        if (block >= parsedBlocks.Count) return;
-        var parsed = parsedBlocks[block];
-        if (parsed.Kind is >= BlockKind.Heading1 and <= BlockKind.Heading6) return;
+        var parsed = ParseCursorBlock(hadSelection);
+        if (parsed == null || parsed.Kind is >= BlockKind.Heading1 and <= BlockKind.Heading6) return;
 
+        int block = _doc.Document.CursorBlock;
         string text = _doc.GetBlockText(block);
         int start = MarkdownParser.GetTrailingHardBreakStart(parsed, text);
         int caret = _doc.Document.CursorOffset;
@@ -193,6 +187,20 @@ internal class ListFormattingHandler
         _doc.Document.RemoveTextAt(block, start, end - start);
         // A caret past the marker - after a colour close tag that follows it - moves back with the text.
         _doc.Document.CursorOffset = caret >= end ? caret - (end - start) : start;
+    }
+
+    /// <summary>
+    /// The cursor block as parsed in its document context, which a single line lacks: whether it
+    /// sits inside a fence. Deleting a selection does not invalidate the parse in source mode, so
+    /// after one the document is parsed afresh.
+    /// </summary>
+    private ParsedBlock? ParseCursorBlock(bool hadSelection)
+    {
+        var parsedBlocks = hadSelection || _parsed.ParsedBlocks == null
+            ? MarkdownParser.Parse(_doc.GetBlockText, _doc.BlockCount)
+            : _parsed.ParsedBlocks;
+        int block = _doc.Document.CursorBlock;
+        return block < parsedBlocks.Count ? parsedBlocks[block] : null;
     }
 
     /// <summary>

@@ -62,6 +62,15 @@ confirmed A1 and A10 with a throwaway UI test.
   leaves code lines and escaped backslashes alone, and skips headings, which cannot hold a break.
   After a selection is deleted the block is parsed afresh, since source-mode deletion leaves the
   parse stale. Both modes. Tests: `HardBreakEditingTests.Enter_*`.
+- **A6.** Shift+Enter takes the block kind from the parse (`ParseCursorBlock`, shared with A5)
+  rather than from one line, so inside fenced or indented code it just ends the line. Whether a
+  marker is already there is `IsTrailingHardBreak` on the text before the caret: `C:\\` gets one
+  (`C:\\\`), and two trailing spaces count as a break even when the style is the backslash. Both
+  modes. Tests: `HardBreakEditingTests.ShiftEnter_*`.
+
+  *Seen while testing, left as is:* in source mode, Shift+Enter with the caret after the `\` of
+  `foo\` adds nothing and leaves an empty line, so a following `bar` starts a new paragraph. Visual
+  mode, where the caret stops before the hidden `\`, gives `foo\` / `\` / `bar`, which keeps it.
 
 ## How to test
 
@@ -149,7 +158,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Strip only when the caret is at or after the marker, only when `IsTrailingHardBreak` is true (which covers code and escapes), and use `GetTrailingHardBreakStart` |
 | Test | UI, both modes: the three inputs above |
 
-### A6. Shift+Enter inside code, and after an escaped backslash *(verified)*
+### A6. Shift+Enter inside code, and after an escaped backslash *(done, see Done)*
 
 | | |
 |---|---|
