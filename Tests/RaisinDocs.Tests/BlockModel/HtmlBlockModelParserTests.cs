@@ -916,4 +916,36 @@ SourceURL:file:///D:/Sources/Raisin/RaisinDocs/design/leg-wrack-analysis2.html
         // If Document.Paste is adding empty lines, we'll see more lines here than in parser output
         nonEmptyDocLines.Should().HaveCount(3, $"Document should have 3 non-empty lines after paste, but has: {string.Join(", ", nonEmptyDocLines.Select((l, i) => $"[{i}]='{l}'"))}");
     }
+
+    // --- <br> where markdown can and cannot break a line ---
+
+    private static string Convert(string html) =>
+        HtmlBlockModelParser.ConvertHtmlToMarkdown(html)!.Replace("\r\n", "\n");
+
+    [Theory]
+    [InlineData("<p>Line<br></p>", "Line")]
+    [InlineData("<p>a<br>b<br></p>", "a\\\nb")]
+    [InlineData("<p>a<br><br></p>", "a")]
+    [InlineData("<p>a<br>b</p>", "a\\\nb")]
+    public void BreakEndingAParagraph_IsDropped(string html, string expected)
+    {
+        // A break with nothing after it renders as a literal "\" at the paragraph's end.
+        Convert(html).Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("<ul><li>one<br>two</li></ul>", "- one\\\n  two")]
+    [InlineData("<ol><li>one<br>two</li></ol>", "1. one\\\n   two")]
+    [InlineData("<ul><li>one<br></li></ul>", "- one")]
+    public void BreakInAListItem_ContinuesTheItem(string html, string expected)
+    {
+        Convert(html).Should().Be(expected);
+    }
+
+    [Fact]
+    public void BreakInAHeading_BecomesASpace()
+    {
+        // A heading is one line: it cannot hold a break.
+        Convert("<h2>one<br>two</h2>").Should().Be("## one two");
+    }
 }

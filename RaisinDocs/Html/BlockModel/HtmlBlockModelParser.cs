@@ -1017,6 +1017,8 @@ internal static class HtmlBlockModelParser
     /// </summary>
     private static List<string> FormatParagraph(List<InlineContent> content, MarkdownOutputSettings settings)
     {
+        // Lines without their break markers, which go on once it is known which lines have
+        // something after them.
         var lines = new List<string>();
         var currentLine = new StringBuilder();
 
@@ -1027,25 +1029,29 @@ internal static class HtmlBlockModelParser
 
             if (segment.FollowedByHardBreak)
             {
-                // Trim before the marker: segments carry edge whitespace so inter-element
-                // gaps survive, but a trailing space here would corrupt the break syntax.
-                string line = currentLine.ToString().Trim();
-
-                // Hard break: apply HardBreak setting
-                if (settings.HardBreak == DocsCanvas.HardBreakStyle.Backslash)
-                    line += "\\";
-                else if (settings.HardBreak == DocsCanvas.HardBreakStyle.TrailingSpaces)
-                    line += "  ";
-
-                lines.Add(line);
+                // Trimmed: segments carry edge whitespace so inter-element gaps survive, but a
+                // trailing space here would corrupt the break syntax.
+                lines.Add(currentLine.ToString().Trim());
                 currentLine.Clear();
             }
         }
 
-        // Add final line if any content. Lines ended by a hard break were already trimmed
-        // above, before their break marker was appended.
-        if (currentLine.Length > 0)
-            lines.Add(currentLine.ToString().Trim());
+        string last = currentLine.ToString().Trim();
+        if (last.Length > 0 || (lines.Count == 0 && currentLine.Length > 0))
+        {
+            lines.Add(last);
+        }
+        else
+        {
+            // The paragraph ends in a break (<p>Line<br></p>, common from browsers and mail).
+            // Nothing follows it to break before, and its marker would render as a literal "\".
+            while (lines.Count > 1 && lines[^1].Length == 0)
+                lines.RemoveAt(lines.Count - 1);
+        }
+
+        string marker = settings.HardBreak == DocsCanvas.HardBreakStyle.TrailingSpaces ? "  " : "\\";
+        for (int i = 0; i < lines.Count - 1; i++)
+            lines[i] += marker;
 
         return lines;
     }
@@ -1192,10 +1198,15 @@ internal static class HtmlBlockModelParser
         foreach (var item in list.NestedBlocks)
         {
             string marker = ordered ? $"{itemNum++}. " : "- ";
-            // Whitespace sits between an item's text and a list nested after it; without trimming
-            // it would be emitted as a trailing space on the item's line.
-            string itemText = FormatInlineSegments(item.Content, settings).Trim();
-            output.Add($"{indent}{marker}{itemText}");
+            // An item's text breaks as a paragraph's does, its later lines indented to its
+            // content so they stay in the item. The lines come back trimmed: whitespace sits
+            // between an item's text and a list nested after it, and would otherwise be emitted
+            // as a trailing space on the item's line.
+            var itemLines = FormatParagraph(item.Content, settings);
+            output.Add($"{indent}{marker}{(itemLines.Count > 0 ? itemLines[0] : "")}");
+            string continuation = indent + new string(' ', marker.Length);
+            for (int k = 1; k < itemLines.Count; k++)
+                output.Add(continuation + itemLines[k]);
 
             if (item.NestedBlocks == null) continue;
 
@@ -1206,7 +1217,8 @@ internal static class HtmlBlockModelParser
 
     /// <summary>
     /// Format all inline segments into a single line (no breaks).
-    /// Used for headers and other single-line content.
+    /// Used for headers and other single-line content, which cannot hold a hard break: a
+    /// break becomes a space, as in a table cell.
     /// </summary>
     private static string FormatInlineSegments(List<InlineContent> content, MarkdownOutputSettings settings)
     {
@@ -1214,6 +1226,7 @@ internal static class HtmlBlockModelParser
         foreach (var segment in content)
         {
             result.Append(FormatSegment(segment, settings));
+            if (segment.FollowedByHardBreak) result.Append(' ');
         }
         return result.ToString().Trim();
     }

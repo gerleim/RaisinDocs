@@ -93,6 +93,13 @@ confirmed A1 and A10 with a throwaway UI test.
   `GetTrailingHardBreakStart`. A `\` marker clips where it did. Print is left as it is
   (deferred). Tests: `MarkdownParserTests.GetTrailingHardBreakStart_FindsTheWholeMarker`; no test
   hook reads drawn backgrounds, so the pixels themselves are checked by eye, not by a test.
+- **A8.** HTML to markdown: (a) `FormatParagraph` adds break markers only to lines with
+  something after them, so `<p>Line<br></p>` gives `Line`, not `Line\`; trailing empty lines
+  that breaks at the end left behind go too. A paragraph that is only `<p><br></p>` now gives an
+  empty line rather than a lone `\`. Blockquotes share `FormatParagraph` and get the same.
+  (b) A list item is formatted as a paragraph, its later lines indented to its content
+  (`- one\` / `  two`); headings and other single-line content turn a break into a space, as
+  table cells already did. Both modes. Tests: `HtmlBlockModelParserTests.Break*`.
 
 ## How to test
 
@@ -200,7 +207,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Stop before the last selected block's marker. Markers between selected lines stay (they are real breaks inside the selection). Clamp only the break marker: other trailing markup still comes along (`ReachingTheLastVisibleCharacter_TakesTrailingMarkup` must keep passing, and `**x**\` copies as `**x**`). `BlockSelectionText` can't do this alone: `BuildCopyText` (`VisualSelection.cs:106-124`) calls it for every selected block, passing middle blocks whole, and it cannot tell the last block from the others. Give it a flag (e.g. `keepTrailingBreak`, true for every block but the last), and when the flag is false clamp before the whole-block early return (`from == 0 && to == text.Length`), which returns `foo\` too |
 | Test | Model (`VisualSelectionTests` in `Tests/RaisinDocs.Tests`, next to the existing trailing-markup tests; `VisualSelection` is static and needs no canvas): select `oo` in `foo\`, assert the copy text is `oo`. Selecting all of `foo` gives `foo`. Both go through the existing one-block `Copy` helper. A two-line selection keeps the inner `\`: that goes through `BuildCopyText` and needs a new multi-block helper |
 
-### A8. HTML to markdown puts breaks in the wrong places *(verified: a; audit: b)*
+### A8. HTML to markdown puts breaks in the wrong places *(done, see Done)*
 
 | | |
 |---|---|
