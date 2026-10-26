@@ -266,16 +266,8 @@ public partial class DocsCanvas
         var existingLink = _linkHandler.GetLinkAtCursor();
         string? selText = null;
         int selStart = 0, selEnd = 0;
-        if (existingLink == null && _doc.HasSelection)
-        {
-            selText = GetSelectedText();
-            if (selText != null)
-            {
-                var (_, so, _, eo) = _doc.GetOrderedSelection();
-                selStart = so;
-                selEnd = eo;
-            }
-        }
+        if (existingLink == null && GetLinkSelection() is { } sel)
+            (selStart, selEnd, selText) = sel;
 
         _linkPopup.Show(existingLink, selText, selStart, selEnd);
         _linkPopup.ApplyTheme(_palette.Background, _palette.Foreground, _palette.Syntax, _palette.CodeBackground);
@@ -318,12 +310,23 @@ public partial class DocsCanvas
     }
 
 
-    private string? GetSelectedText()
+    /// <summary>
+    /// The single-block selection a new link is made from, or null. Its end stops before a
+    /// trailing hard break: <c>[foo\](url)</c> escapes the bracket, leaving neither a link nor a break.
+    /// </summary>
+    private (int Start, int End, string Text)? GetLinkSelection()
     {
         if (!_doc.HasSelection) return null;
         var (sb, so, eb, eo) = _doc.GetOrderedSelection();
         if (sb != eb) return null;
-        return _doc.GetBlockText(sb).Substring(so, eo - so);
+        eo = Math.Max(so, ClampBeforeHardBreak(sb, eo));
+        return (so, eo, _doc.GetBlockText(sb).Substring(so, eo - so));
+    }
+
+    internal (int Start, int End, string Text)? TestLinkSelection()
+    {
+        ComputeLayout();
+        return GetLinkSelection();
     }
 
     public void ToggleFencedCode()

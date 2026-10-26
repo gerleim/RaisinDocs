@@ -119,6 +119,39 @@ internal class VisualModeManager
         _doc.Document.CursorOffset = offset;
     }
 
+    /// <summary>
+    /// Whether everything from the caret to the end of its block is hidden markup that ends the
+    /// block - a hard break's <c>\</c>, a closing <c>**</c> - so that visually the caret is at the
+    /// end of the line.
+    /// </summary>
+    internal bool IsCursorInTrailingHidden()
+    {
+        if (_visual.VisualMaps == null) return false;
+        int block = _doc.Document.CursorBlock;
+        if (block >= _visual.VisualMaps.Count) return false;
+        if (_content.ParsedBlocks != null && block < _content.ParsedBlocks.Count
+            && IsTableRow(_content.ParsedBlocks[block])) return false;
+        var map = _visual.VisualMaps[block];
+        int blockLen = _doc.GetBlockLength(block);
+        if (blockLen == 0 || !map.IsHidden(blockLen - 1)) return false;
+        for (int i = System.Math.Min(_doc.Document.CursorOffset, blockLen); i < blockLen; i++)
+            if (!map.IsHidden(i)) return false;
+        return true;
+    }
+
+    /// <summary>
+    /// Puts a caret that is in or after the markup ending its block in front of it. Both look like
+    /// the end of the line, but anything inserted after the markup lands outside it: after a hard
+    /// break's <c>\</c> the line no longer ends in a hard break. Click, drag, typing and End always
+    /// kept the caret there; this is for the arrow and page keys. False when it did nothing.
+    /// </summary>
+    internal bool ClampCursorOutOfTrailingHidden()
+    {
+        if (!IsCursorInTrailingHidden()) return false;
+        ClampCursorBeforeTrailingHidden();
+        return true;
+    }
+
     internal void SkipBackspacePastHiddenVisual()
     {
         if (_visual.VisualMaps == null) return;
@@ -321,6 +354,8 @@ internal class VisualModeManager
                 CrossToPreviousBlockIfHiddenStart();
             }
         }
+        // Arriving from the next line puts the caret at the very end of this one.
+        ClampCursorOutOfTrailingHidden();
     }
 
     internal void HandleRightVisual(bool shift)
@@ -361,6 +396,8 @@ internal class VisualModeManager
                 CrossToNextBlockIfHiddenEnd();
             }
         }
+        // On the last line there is no next line to cross to.
+        ClampCursorOutOfTrailingHidden();
     }
 
     internal bool HandleTableArrow(ParsedBlock parsed, bool forward)
@@ -643,12 +680,16 @@ internal class VisualModeManager
         SkipCursorToVisible(forward: false);
     }
 
+    // A goal x past the end of the line hits the start of the markup that ends it. That is
+    // already the right place, so it is kept rather than skipped: skipping forward lands after the
+    // markup, and skipping backward one character short of the line's end.
+
     internal void HandleUpVisual()
     {
         EnsureCursorOnVisibleBlock(preferForward: false);
         if (_content.ParsedBlocks != null && _doc.Document.CursorBlock < _content.ParsedBlocks.Count && IsTableRow(_content.ParsedBlocks[_doc.Document.CursorBlock]))
             ClampCursorToTableCell();
-        else
+        else if (!ClampCursorOutOfTrailingHidden())
             SkipCursorOverHiddenRanges(forward: false);
     }
 
@@ -657,7 +698,7 @@ internal class VisualModeManager
         EnsureCursorOnVisibleBlock(preferForward: true);
         if (_content.ParsedBlocks != null && _doc.Document.CursorBlock < _content.ParsedBlocks.Count && IsTableRow(_content.ParsedBlocks[_doc.Document.CursorBlock]))
             ClampCursorToTableCell();
-        else
+        else if (!ClampCursorOutOfTrailingHidden())
             SkipCursorOverHiddenRanges(forward: true);
     }
 

@@ -565,7 +565,10 @@ public partial class DocsCanvas
                 if (_content.ParsedBlocks != null && DocsCanvas.IsTableRow(_content.ParsedBlocks[_doc.Document.CursorBlock]))
                     VisualModeManager?.ClampCursorToTableCell();
                 else
+                {
                     _visual.SkipCursorOverHiddenRanges(forward: false);
+                    VisualModeManager?.ClampCursorOutOfTrailingHidden();
+                }
             }
             if (!shift) _doc.Document.CollapseSelection();
         }
@@ -591,6 +594,10 @@ public partial class DocsCanvas
             }
             else if (!(_visual.IsVisual && VisualModeManager?.TryMoveToAdjacentTableCell(forward: true) == true))
             {
+                // Already at the visible end of the line: the next word is on the next line. A
+                // word step from here only crosses the hidden markup and is clamped back before it.
+                if (_visual.IsVisual && VisualModeManager?.IsCursorInTrailingHidden() == true)
+                    _doc.Document.CursorOffset = _doc.GetBlockLength(_doc.Document.CursorBlock);
                 _doc.Document.MoveWordRight();
             }
             if (_visual.IsVisual)
@@ -598,7 +605,10 @@ public partial class DocsCanvas
                 if (_content.ParsedBlocks != null && DocsCanvas.IsTableRow(_content.ParsedBlocks[_doc.Document.CursorBlock]))
                     VisualModeManager?.ClampCursorToTableCell();
                 else
+                {
                     _visual.SkipCursorOverHiddenRanges(forward: true);
+                    VisualModeManager?.ClampCursorOutOfTrailingHidden();
+                }
             }
             if (!shift) _doc.Document.CollapseSelection();
         }

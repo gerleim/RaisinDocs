@@ -27,6 +27,13 @@ confirmed A1 and A10 with a throwaway UI test.
 - **Style toggles treated the marker as selected text.** `**boldtext**\` + Ctrl+B gave
   `****boldtext**\**`; `boldtext\` gave `**boldtext\**`. The selection end is now clamped before
   the marker (`ClampBeforeHardBreak`), in `ToggleInlineStyle` and `SelectionHasStyle`. Both modes.
+- **A9.** Left, Ctrl+Left/Right, Up/Down/PageUp/PageDown and Right on the last line now leave the
+  caret before the markup ending a line (`VisualModeManager.ClampCursorOutOfTrailingHidden`), as
+  click, drag, typing and End already did. Ctrl+End was already right. Ctrl+Right from the visible
+  line end goes on to the next line rather than sticking. Up with the goal past the line end also
+  landed one character short (the backward skip steps past the start of the hidden range); it now
+  stops before the markup. A link made from a selection ending after the marker stops before it,
+  in both modes (`GetLinkSelection`). Tests: `HardBreakCaretTests`.
 
 ## How to test
 
@@ -144,7 +151,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | (a) Drop a break that ends the paragraph. (b) List items: a break plus the continuation indent. Headings can't hold a break: a space |
 | Test | Model: converter tests for each input |
 
-### A9. Text inserted after the hidden marker *(audit; caret paths not re-verified)*
+### A9. Text inserted after the hidden marker *(done, see Done)*
 
 | | |
 |---|---|
