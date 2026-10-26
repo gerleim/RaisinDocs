@@ -238,6 +238,21 @@ public class HardBreakEditingTests
         Text(canvas).Should().EndWith("<!--/@fg-->\nbar");
     }
 
+    // --- B4: HTML paste writes its breaks in the document's style ---
+
+    [StaTheory]
+    [InlineData(DocsCanvas.HardBreakStyle.Backslash, "a\\\nb")]
+    [InlineData(DocsCanvas.HardBreakStyle.TrailingSpaces, "a  \nb")]
+    public void PastedHtml_UsesTheHardBreakSetting(DocsCanvas.HardBreakStyle style, string expected)
+    {
+        var canvas = CreateCanvas("");
+        canvas.SetHardBreak(style);
+
+        string? markdown = canvas.ConvertPastedHtml("<p>a<br>b</p>");
+
+        markdown!.Replace("\r\n", "\n").TrimEnd('\n').Should().Be(expected);
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

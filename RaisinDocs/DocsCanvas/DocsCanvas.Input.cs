@@ -476,10 +476,7 @@ public partial class DocsCanvas
                         string? html = ClipboardHelper.GetHtml(Logger);
                         // Our own copy's text payload is the exact markdown; its HTML is not.
                         if (html != null && !ClipboardHtmlWriter.IsMarkdownCopy(html))
-                        {
-                            var settings = new MarkdownOutputSettings { PreserveColors = true };
-                            pasteText = HtmlBlockModelParser.ConvertHtmlToMarkdown(html, settings);
-                        }
+                            pasteText = ConvertPastedHtml(html);
                     }
                     pasteText ??= ClipboardHelper.GetText(Logger);
                     if (!string.IsNullOrEmpty(pasteText))

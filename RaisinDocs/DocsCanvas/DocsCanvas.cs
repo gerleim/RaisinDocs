@@ -1212,11 +1212,7 @@ public partial class DocsCanvas : FrameworkElement, IMinimapDataProvider, IDocsC
             string? html = ClipboardHelper.GetHtml(Logger);
             // Our own copy's text payload is the exact markdown; its HTML is not.
             if (html != null && !ClipboardHtmlWriter.IsMarkdownCopy(html))
-            {
-                // Use new semantic block model parser with color preservation
-                var settings = new MarkdownOutputSettings { PreserveColors = true };
-                pasteText = HtmlBlockModelParser.ConvertHtmlToMarkdown(html, settings);
-            }
+                pasteText = ConvertPastedHtml(html);
         }
         pasteText ??= ClipboardHelper.GetText(Logger);
         if (!string.IsNullOrEmpty(pasteText))
@@ -1226,6 +1222,14 @@ public partial class DocsCanvas : FrameworkElement, IMinimapDataProvider, IDocsC
             EnsureCursorVisible();
         }
     }
+
+    /// <summary>
+    /// Markdown for HTML on the clipboard, with its colours, and its line breaks written in the
+    /// document's hard-break style.
+    /// </summary>
+    internal string? ConvertPastedHtml(string html) =>
+        HtmlBlockModelParser.ConvertHtmlToMarkdown(html,
+            new MarkdownOutputSettings { PreserveColors = true, HardBreak = _hardBreak });
 
     /// <summary>
     /// Inserts pasted text at the caret, replacing any selection, as one undo step. In visual

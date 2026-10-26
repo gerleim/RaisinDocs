@@ -82,6 +82,11 @@ confirmed A1 and A10 with a throwaway UI test.
   Both modes. Tests: `HardBreakEditingTests.Reflow_*`. An escaped `C:\\` no longer counts as a
   break here either, but that never reaches reflow: layout has already merged such a line with
   the next into one block, and reflow joins only separate blocks.
+- **B4.** HTML paste writes its breaks in the document's hard-break style. Both paste paths
+  (`PerformPaste` and Ctrl+V in `OnKeyDown`) built the converter settings inline; they now share
+  `DocsCanvas.ConvertPastedHtml`, which passes `HardBreak = _hardBreak`. Both modes. Tests:
+  `HardBreakEditingTests.PastedHtml_UsesTheHardBreakSetting`, which calls the conversion
+  directly: going through Ctrl+V would mean writing to the system clipboard.
 
 ## How to test
 
@@ -254,7 +259,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Heading: drop the marker. Previous line: drop its marker once it is the last line of its paragraph |
 | Confirm | Depends on B2: if a paragraph-final `\` is shown, the leftover is visible and clearly wrong |
 
-### B4. HTML paste ignores the hard-break setting *(verified)*
+### B4. HTML paste ignores the hard-break setting *(done, see Done)*
 
 | | |
 |---|---|
