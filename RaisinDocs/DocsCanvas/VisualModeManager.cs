@@ -265,6 +265,9 @@ internal class VisualModeManager
                 return false;
         }
 
+        bool removedBreak = _doc.Document.CursorOffset == 0 && _doc.Document.CursorBlock > 0
+            && RemoveTrailingHardBreak(_doc.Document.CursorBlock - 1);
+
         int prevBlock = _doc.Document.CursorBlock;
         int prevOffset = _doc.Document.CursorOffset;
         _doc.Document.Backspace();
@@ -272,7 +275,10 @@ internal class VisualModeManager
         if (changed) _doc.Document.CollapseSelection();
 
         EnsureCursorOnVisibleBlock();
-        SkipCursorOverHiddenRanges(forward: false);
+        // The maps still describe the line before the join, with the marker hidden where the
+        // caret now is: skipping would move it off the end of the visible text.
+        if (!removedBreak)
+            SkipCursorOverHiddenRanges(forward: false);
         return changed;
     }
 
@@ -305,6 +311,12 @@ internal class VisualModeManager
                 return false;
         }
 
+        bool removedBreak = _doc.Document.CursorOffset >= _doc.Document.GetBlockLength(_doc.Document.CursorBlock)
+            && _doc.Document.CursorBlock < _doc.Document.BlockCount - 1
+            && RemoveTrailingHardBreak(_doc.Document.CursorBlock);
+        if (removedBreak)
+            _doc.Document.CursorOffset = _doc.Document.GetBlockLength(_doc.Document.CursorBlock);
+
         int prevBlocks = _doc.Document.BlockCount;
         int prevLen = _doc.Document.GetBlockLength(_doc.Document.CursorBlock);
         _doc.Document.Delete();
@@ -312,8 +324,26 @@ internal class VisualModeManager
                        _doc.Document.GetBlockLength(_doc.Document.CursorBlock) != prevLen;
 
         EnsureCursorOnVisibleBlock();
-        SkipCursorOverHiddenRanges(forward: true);
+        // As in HandleBackVisual: the maps still hide the removed marker where the caret now is.
+        if (!removedBreak)
+            SkipCursorOverHiddenRanges(forward: true);
         return changed;
+    }
+
+    /// <summary>
+    /// Removes the hard-break marker ending <paramref name="block"/>, which is about to be joined to
+    /// the line after it. In visual mode the hidden marker is the line break the user sees, so
+    /// deleting the break deletes it; left behind it would sit mid-line, shown as a literal "\" or
+    /// escaping whatever follows. False when the block has no hard break.
+    /// </summary>
+    private bool RemoveTrailingHardBreak(int block)
+    {
+        if (_content.ParsedBlocks == null || block >= _content.ParsedBlocks.Count) return false;
+        string text = _doc.Document.GetBlockText(block);
+        int start = MarkdownParser.GetTrailingHardBreakStart(_content.ParsedBlocks[block], text);
+        if (start < 0) return false;
+        _doc.Document.RemoveTextAt(block, start, MarkdownParser.GetContentEnd(text) - start);
+        return true;
     }
 
     internal void HandleLeftVisual(bool shift)

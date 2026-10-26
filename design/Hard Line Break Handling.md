@@ -46,6 +46,17 @@ confirmed A1 and A10 with a throwaway UI test.
 - **A10.** Shift+Enter at the end of a merged paragraph's line drops the soft break the split
   left at the start of the second half (`ListFormattingHandler.HandleEnter`). Plain Enter is
   unchanged. Tests: `EnterKeyTests.ShiftEnter_AtSoftBreak_ReplacesItWithHardBreak`.
+- **A4.** In visual mode, Backspace at a line start and Delete at the visible line end remove the
+  hard-break marker of the line being joined onto (`VisualModeManager.RemoveTrailingHardBreak`):
+  the hidden marker is the break the user sees, so deleting the break deletes it. That includes
+  the empty line Shift+Enter leaves. Source mode keeps the visible `\`. The post-join hidden-range
+  skip is left out when a marker went, since the maps still describe the line before the join and
+  would push the caret off the end of the text. Tests: `HardBreakEditingTests`.
+
+  *Found on the way, not a hard-break issue:* on a line that starts with hidden markup (`*x*`),
+  Home puts the caret after the hidden `*`, and Backspace there deletes that `*` (giving `x*`)
+  instead of joining with the line above. `SkipBackspacePastHiddenVisual` finds no visible
+  character to the left and leaves the caret where it is.
 
 ## How to test
 
@@ -112,7 +123,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Use `MarkdownParser.IsTrailingHardBreak`; the lines stay apart |
 | Test | UI (needs the parsed block): reflow, assert both blocks unchanged. Not the oracle: it counts zero breaks here before and after (see *How to test*) |
 
-### A4. Joining two lines leaves the marker mid-line *(verified)*
+### A4. Joining two lines leaves the marker mid-line *(done, see Done)*
 
 | | |
 |---|---|
