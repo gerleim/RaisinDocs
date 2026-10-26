@@ -223,6 +223,21 @@ public class HardBreakEditingTests
         canvas.TestGetBlockText(0).Should().Be("foo  ");
     }
 
+    // --- A3: reflow keeps lines apart at a hard break, wherever its marker sits ---
+
+    [StaTheory]
+    [InlineData("<!--@fg:red-->hello\\<!--/@fg-->")]
+    [InlineData("a <!--@fg:red-->hello\\<!--/@fg-->")]
+    [InlineData("a <!--@fg:red-->hello  <!--/@fg-->")]
+    public void Reflow_BreakBeforeColourClose_KeepsTheLinesApart(string line)
+    {
+        var canvas = CreateCanvas(line + "\nbar", DocsCanvas.EditMode.Source);
+
+        canvas.ReflowAll();
+
+        Text(canvas).Should().EndWith("<!--/@fg-->\nbar");
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

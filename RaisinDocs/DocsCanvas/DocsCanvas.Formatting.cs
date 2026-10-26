@@ -196,12 +196,13 @@ public partial class DocsCanvas
         return actions;
     }
 
+    // The hard-break check reads past a trailing colour close tag, and knows an escaped "\\" and
+    // a "\" in a code span for text.
     private static bool IsMergeableParagraph(string text) =>
         text.Length > 0
         && MarkdownParser.ClassifyBlock(text) == BlockKind.Paragraph
         && !text.StartsWith('|')
-        && !text.EndsWith('\\')
-        && !text.EndsWith("  ")
+        && !MarkdownParser.IsTrailingHardBreak(MarkdownParser.ParseInlineContent(text), text)
         && !MarkdownParser.TryExtractDivOpen(text, out _)
         && !MarkdownParser.TryExtractDivClose(text, out _)
         && !MarkdownParser.IsThemeBlock(text)

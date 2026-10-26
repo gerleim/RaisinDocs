@@ -77,6 +77,11 @@ confirmed A1 and A10 with a throwaway UI test.
   along, and breaks between selected lines stay. The marker is hidden exactly when
   `IsTrailingHardBreak` holds, the same check the copy uses, so a `\` the user can see is never
   dropped. Tests: `VisualSelectionTests`, the A7 section.
+- **A3.** Reflow's `IsMergeableParagraph` asks `IsTrailingHardBreak` instead of the raw
+  `EndsWith` checks, so a `\` or two spaces before a colour close tag keeps the lines apart.
+  Both modes. Tests: `HardBreakEditingTests.Reflow_*`. An escaped `C:\\` no longer counts as a
+  break here either, but that never reaches reflow: layout has already merged such a line with
+  the next into one block, and reflow joins only separate blocks.
 
 ## How to test
 
@@ -132,7 +137,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Paragraphs: add a marker before each `\n` join inside the block, adjusting cursor and anchor offsets after each insertion. List items need both checks. The item line never merges with its continuation (both merge loops check `Kind == Paragraph`, and the item isn't one), so that join is between adjacent blocks. But lazy continuation lines keep `Kind == Paragraph` (`MarkdownParser.cs:919-927`), so `- one` / `two` / `three` leaves `two\nthree` as one merged block, whose inner joins are handled as for paragraphs. Use `IsTrailingHardBreak` for "already broken" |
 | Test | Model or UI: `# T` / `para` / `| a |` / `|---|` → only the paragraph lines change. `a` / `b` / `c` → `a\` / `b\` / `c`. `- one` / `two` / `three` → `- one\` / `two\` / `three`. `foo\\` / `bar` → gets a marker. Assert on `GetText()`, not on blocks: once A1's split lands, adding the markers splits a merged block into one block per line, so the block shape depends on whether A1 is in |
 
-### A3. Reflow joins across a break before a colour close tag *(verified)*
+### A3. Reflow joins across a break before a colour close tag *(done, see Done)*
 
 | | |
 |---|---|
