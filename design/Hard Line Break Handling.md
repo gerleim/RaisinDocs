@@ -71,6 +71,12 @@ confirmed A1 and A10 with a throwaway UI test.
   *Seen while testing, left as is:* in source mode, Shift+Enter with the caret after the `\` of
   `foo\` adds nothing and leaves an empty line, so a following `bar` starts a new paragraph. Visual
   mode, where the caret stops before the hidden `\`, gives `foo\` / `\` / `bar`, which keeps it.
+- **A7.** A visual-mode copy leaves out the hard-break marker ending its last line
+  (`VisualSelection.BlockSelectionText`, `keepTrailingBreak`, which `BuildCopyText` sets for every
+  line but the last). Only the marker goes: closing `**` and colour close tags after it still come
+  along, and breaks between selected lines stay. The marker is hidden exactly when
+  `IsTrailingHardBreak` holds, the same check the copy uses, so a `\` the user can see is never
+  dropped. Tests: `VisualSelectionTests`, the A7 section.
 
 ## How to test
 
@@ -168,7 +174,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Inside code: a plain newline. Otherwise: decide with `IsTrailingHardBreak` on the text before the caret |
 | Test | UI, both modes: Shift+Enter inside a fence; Shift+Enter after `C:\\` gives `C:\\\` |
 
-### A7. Visual copy picks up the hidden `\` *(verified)*
+### A7. Visual copy picks up the hidden `\` *(done, see Done)*
 
 | | |
 |---|---|

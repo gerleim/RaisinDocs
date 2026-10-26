@@ -115,8 +115,10 @@ internal static class VisualSelection
             int from = i == startBlock ? Math.Min(startOffset, text.Length) : 0;
             int to = i == endBlock ? Math.Min(endOffset, text.Length) : text.Length;
 
+            // A break between two selected lines is inside the selection; one ending the last
+            // line is past it.
             string part = i < parsed.Count && i < maps.Count
-                ? BlockSelectionText(parsed[i], maps[i], text, from, to)
+                ? BlockSelectionText(parsed[i], maps[i], text, from, to, keepTrailingBreak: i < endBlock)
                 : text[from..to];
             result.Append(part.Replace("\n", "\r\n"));
         }
@@ -124,7 +126,13 @@ internal static class VisualSelection
     }
 
     /// <summary>The markdown for the raw range [<paramref name="from"/>, <paramref name="to"/>) of one block.</summary>
-    internal static string BlockSelectionText(ParsedBlock parsed, BlockVisualMap map, string text, int from, int to)
+    /// <param name="keepTrailingBreak">
+    /// Whether the hard-break marker ending the block comes along when the selection reaches it.
+    /// It is the line break the user sees, after the last selected character: copied, it would
+    /// show as a "\" pasted mid-line, or add a break pasted at a line end.
+    /// </param>
+    internal static string BlockSelectionText(ParsedBlock parsed, BlockVisualMap map, string text, int from, int to,
+        bool keepTrailingBreak = false)
     {
         if (from >= to) return "";
 
@@ -147,7 +155,11 @@ internal static class VisualSelection
             if (!AnyContent(0, from)) from = 0;
             if (!AnyContent(to, text.Length)) to = text.Length;
         }
-        if (from == 0 && to == text.Length) return text;
+
+        // Only the marker: a colour close tag after it is the construct's, and still comes along.
+        int breakStart = keepTrailingBreak ? -1 : MarkdownParser.GetTrailingHardBreakStart(parsed, text);
+        if (breakStart >= to) breakStart = -1;
+        if (from == 0 && to == text.Length && breakStart < 0) return text;
 
         var include = new bool[text.Length];
         for (int i = from; i < to; i++)
@@ -158,6 +170,12 @@ internal static class VisualSelection
             bool selected = AnyContent(Math.Max(construct.ContentStart, from), Math.Min(construct.ContentEnd, to));
             SetRange(include, construct.Open, selected);
             SetRange(include, construct.Close, selected);
+        }
+
+        if (breakStart >= 0)
+        {
+            int breakEnd = MarkdownParser.GetContentEnd(text);
+            SetRange(include, new(breakStart, breakEnd - breakStart), false);
         }
 
         var sb = new StringBuilder(to - from);

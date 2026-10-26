@@ -108,4 +108,46 @@ public class VisualSelectionTests
     {
         Copy("**x**", 2, 2).Should().BeEmpty();
     }
+
+    // --- The hard break ending the selection's last line (A7) ---
+
+    private static string CopyLines(string[] lines, int startBlock, int startOffset, int endBlock, int endOffset)
+    {
+        var parsed = MarkdownParser.Parse(i => lines[i], lines.Length);
+        var maps = parsed.Select((p, i) => BlockVisualMap.Compute(p, lines[i], parsed, j => lines[j])).ToList();
+        return VisualSelection.BuildCopyText(i => lines[i], parsed, maps, startBlock, startOffset, endBlock, endOffset);
+    }
+
+    [Theory]
+    [InlineData("foo\\", 1, 3, "oo")]
+    [InlineData("foo\\", 0, 3, "foo")]
+    [InlineData("foo  ", 0, 3, "foo")]
+    public void ReachingTheLastVisibleCharacter_LeavesTheHardBreak(string text, int from, int to, string expected)
+    {
+        Copy(text, from, to).Should().Be(expected);
+    }
+
+    [Fact]
+    public void ReachingTheLastVisibleCharacter_TakesTrailingMarkupButNotTheBreak()
+    {
+        Copy("**x**\\", 2, 3).Should().Be("**x**");
+    }
+
+    [Fact]
+    public void AColourCloseAfterTheBreak_StillComesAlong()
+    {
+        Copy("<!--@fg:red-->x\\<!--/@fg-->", 14, 15).Should().Be("<!--@fg:red-->x<!--/@fg-->");
+    }
+
+    [Fact]
+    public void AnEscapedBackslash_IsText()
+    {
+        Copy("C:\\\\", 0, 4).Should().Be("C:\\\\");
+    }
+
+    [Fact]
+    public void ABreakBetweenSelectedLines_IsKept()
+    {
+        CopyLines(["foo\\", "bar\\"], 0, 0, 1, 3).Should().Be("foo\\\r\nbar");
+    }
 }
