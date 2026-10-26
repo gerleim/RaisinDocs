@@ -39,7 +39,8 @@ internal class ListFormattingHandler
     public void HandleEnter(bool shift, bool ctrl)
     {
         _doc.BeginUndoGroup();
-        if (_doc.Document.HasSelection) _editing.DeleteSelectedContent();
+        bool hadSelection = _doc.Document.HasSelection;
+        if (hadSelection) _editing.DeleteSelectedContent();
         if (shift)
         {
             var blockKind = MarkdownParser.ClassifyBlock(_doc.GetBlockText(_doc.Document.CursorBlock));
@@ -83,7 +84,7 @@ internal class ListFormattingHandler
             bool isStandalone = (blockKind >= BlockKind.Heading1 && blockKind <= BlockKind.Heading6)
                              || MarkdownParser.IsFenceLine(blockText)
                              || blockKind == BlockKind.ThematicBreak;
-            StripTrailingHardBreak();
+            StripTrailingHardBreak(hadSelection);
 
             if (blockKind == BlockKind.OrderedListItem)
             {
@@ -163,23 +164,35 @@ internal class ListFormattingHandler
     }
 
     /// <summary>
-    /// Removes trailing hard break markers (backslash or trailing spaces) from the current block.
-    /// Called before inserting paragraph breaks to prevent duplicate break markers.
+    /// Removes the current block's trailing hard break (backslash or trailing spaces) before Enter
+    /// splits it, when the caret is at or after the marker: the break would otherwise end the first
+    /// half, right before the new paragraph. A caret before the marker leaves it with the second
+    /// half, whose line it still ends. Only a real hard break goes - not a backslash in code, an
+    /// escaped one, or one ending a heading, which cannot hold a break.
     /// </summary>
-    private void StripTrailingHardBreak()
+    /// <param name="hadSelection">
+    /// Whether Enter first deleted a selection. In source mode that does not invalidate the parse,
+    /// so the block is parsed afresh.
+    /// </param>
+    private void StripTrailingHardBreak(bool hadSelection)
     {
-        string text = _doc.GetBlockText(_doc.Document.CursorBlock);
+        int block = _doc.Document.CursorBlock;
+        var parsedBlocks = hadSelection || _parsed.ParsedBlocks == null
+            ? MarkdownParser.Parse(_doc.GetBlockText, _doc.BlockCount)
+            : _parsed.ParsedBlocks;
+        if (block >= parsedBlocks.Count) return;
+        var parsed = parsedBlocks[block];
+        if (parsed.Kind is >= BlockKind.Heading1 and <= BlockKind.Heading6) return;
+
+        string text = _doc.GetBlockText(block);
+        int start = MarkdownParser.GetTrailingHardBreakStart(parsed, text);
+        int caret = _doc.Document.CursorOffset;
+        if (start < 0 || caret < start) return;
+
         int end = MarkdownParser.GetContentEnd(text);
-        if (end > 0 && text[end - 1] == '\\')
-        {
-            _doc.Document.RemoveTextAt(_doc.Document.CursorBlock, end - 1, 1);
-        }
-        else if (end >= 2 && text[end - 1] == ' ' && text[end - 2] == ' ')
-        {
-            int trailStart = end;
-            while (trailStart > 0 && text[trailStart - 1] == ' ') trailStart--;
-            _doc.Document.RemoveTextAt(_doc.Document.CursorBlock, trailStart, end - trailStart);
-        }
+        _doc.Document.RemoveTextAt(block, start, end - start);
+        // A caret past the marker - after a colour close tag that follows it - moves back with the text.
+        _doc.Document.CursorOffset = caret >= end ? caret - (end - start) : start;
     }
 
     /// <summary>

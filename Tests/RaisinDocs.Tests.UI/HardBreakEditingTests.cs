@@ -86,6 +86,78 @@ public class HardBreakEditingTests
         canvas.TestCursorOffset.Should().Be(3);
     }
 
+    // --- A5: plain Enter strips only a real hard break, and only one the caret is at or after ---
+
+    private static string Text(DocsCanvas canvas) => canvas.GetText().Replace("\r\n", "\n");
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void Enter_BeforeTheMarker_LeavesItEndingTheSecondHalf(DocsCanvas.EditMode mode)
+    {
+        var canvas = CreateCanvas("foo\\\nbar", mode);
+        canvas.TestSetCursor(0, 1);
+
+        canvas.TestHandleEnter();
+
+        Text(canvas).Should().Be("f\n\noo\\\nbar");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source, 4)]
+    [InlineData(DocsCanvas.EditMode.Visual, 3)]
+    public void Enter_AtTheMarker_StripsIt(DocsCanvas.EditMode mode, int caret)
+    {
+        // Source mode puts the caret after the visible "\", visual mode before the hidden one.
+        var canvas = CreateCanvas("foo\\\nbar", mode);
+        canvas.TestSetCursor(0, caret);
+
+        canvas.TestHandleEnter();
+
+        Text(canvas).Should().Be("foo\n\n\nbar");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void Enter_InFencedCode_KeepsTrailingBackslash(DocsCanvas.EditMode mode)
+    {
+        var canvas = CreateCanvas("```\nC:\\dir\\\n```", mode);
+        canvas.TestSetCursor(1, 7);
+
+        canvas.TestHandleEnter();
+
+        canvas.TestGetBlockText(1).Should().Be("C:\\dir\\");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void Enter_AfterHeadingEndingInBackslash_KeepsIt(DocsCanvas.EditMode mode)
+    {
+        // A heading cannot hold a hard break, so its "\" is text.
+        var canvas = CreateCanvas("# C:\\", mode);
+        canvas.TestSetCursor(0, 5);
+
+        canvas.TestHandleEnter();
+
+        canvas.TestGetBlockText(0).Should().Be("# C:\\");
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    public void Enter_AfterEscapedBackslash_KeepsBoth(DocsCanvas.EditMode mode)
+    {
+        // "C:\\" is an escaped backslash, not a hard break.
+        var canvas = CreateCanvas("C:\\\\", mode);
+        canvas.TestSetCursor(0, 4);
+
+        canvas.TestHandleEnter();
+
+        canvas.TestGetBlockText(0).Should().Be("C:\\\\");
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

@@ -57,6 +57,11 @@ confirmed A1 and A10 with a throwaway UI test.
   Home puts the caret after the hidden `*`, and Backspace there deletes that `*` (giving `x*`)
   instead of joining with the line above. `SkipBackspacePastHiddenVisual` finds no visible
   character to the left and leaves the caret where it is.
+- **A5.** Plain Enter strips the trailing hard break only when the caret is at or after the
+  marker, and only a real one: it asks `GetTrailingHardBreakStart` on the parsed block, which
+  leaves code lines and escaped backslashes alone, and skips headings, which cannot hold a break.
+  After a selection is deleted the block is parsed afresh, since source-mode deletion leaves the
+  parse stale. Both modes. Tests: `HardBreakEditingTests.Enter_*`.
 
 ## How to test
 
@@ -134,7 +139,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | In visual mode, drop the marker when joining: `foobar` |
 | Test | UI, visual: both keys, both marker styles, assert `foobar` and the caret at 3 |
 
-### A5. Plain Enter strips the wrong marker *(verified)*
+### A5. Plain Enter strips the wrong marker *(done, see Done)*
 
 | | |
 |---|---|
