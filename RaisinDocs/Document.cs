@@ -1035,44 +1035,24 @@ public class Document
         return changed;
     }
 
-    public bool AddHardBreaks(int startBlock, int endBlock, string marker,
-        Func<string, int>? isFenceLine = null)
+    /// <summary>
+    /// Inserts <paramref name="text"/> at each position, moving the cursor and anchor along when
+    /// they are past it. A cursor or anchor exactly at a position stays before the insertion.
+    /// </summary>
+    public bool InsertAt(IEnumerable<(int Block, int Offset)> positions, string text)
     {
-        var insideFence = BuildFenceMap(startBlock, endBlock, isFenceLine);
         bool changed = false;
-        for (int i = startBlock; i < endBlock; i++)
+        // Last first, so the offsets still to come are not moved by the insertions before them.
+        foreach (var (block, offset) in positions.OrderByDescending(p => p.Block).ThenByDescending(p => p.Offset))
         {
-            if (insideFence != null && insideFence.Contains(i))
-                continue;
-            string text = _blocks[i].ToString();
-            if (text.Length == 0) continue;
-            string next = _blocks[i + 1].ToString();
-            if (next.Length == 0) continue;
-            if (text.EndsWith('\\') || text.EndsWith("  "))
-                continue;
-            _blocks[i].Append(marker);
+            _blocks[block].Insert(offset, text);
+            if (CursorBlock == block && CursorOffset > offset)
+                CursorOffset += text.Length;
+            if (AnchorBlock == block && AnchorOffset > offset)
+                AnchorOffset += text.Length;
             changed = true;
         }
         return changed;
-    }
-
-    public bool HasSoftBreaks(int startBlock, int endBlock,
-        Func<string, int>? isFenceLine = null)
-    {
-        var insideFence = BuildFenceMap(startBlock, endBlock, isFenceLine);
-        for (int i = startBlock; i < endBlock; i++)
-        {
-            if (insideFence != null && insideFence.Contains(i))
-                continue;
-            string text = _blocks[i].ToString();
-            if (text.Length == 0) continue;
-            string next = _blocks[i + 1].ToString();
-            if (next.Length == 0) continue;
-            if (text.EndsWith('\\') || text.EndsWith("  "))
-                continue;
-            return true;
-        }
-        return false;
     }
 
     public void Paste(string text)

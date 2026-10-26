@@ -100,6 +100,22 @@ confirmed A1 and A10 with a throwaway UI test.
   (b) A list item is formatted as a paragraph, its later lines indented to its content
   (`- one\` / `  two`); headings and other single-line content turn a break into a space, as
   table cells already did. Both modes. Tests: `HtmlBlockModelParserTests.Break*`.
+- **A2.** "Convert to hard breaks" finds its soft breaks from the parse
+  (`DocsCanvas.FindSoftBreaks`): every line end inside a merged paragraph block, and the end of a
+  paragraph, list item or blockquote line followed by a lazy continuation (a block of kind
+  `Paragraph`). Lines that `IsTrailingHardBreak` says are already broken are skipped, so
+  `foo\\` gets a marker and `foo\<!--/@fg-->` does not. Headings, tables, list items followed
+  by list items, thematic breaks and code no longer change; the block kinds rule out fences, so
+  the fence map went. `Document.AddHardBreaks` and `HasSoftBreaks` gave way to
+  `Document.InsertAt`, which inserts at the positions found and moves the cursor and anchor
+  along; `Document` still knows nothing of markdown. `CanConvertToHardBreaks` uses the same
+  search, so the button is enabled on ordinary paragraphs. Both modes. Tests:
+  `HardBreakEditingTests.ConvertToHardBreaks_*`, `CanConvertToHardBreaks_*`.
+
+  *Narrower than before:* `> a` / `> b` (one paragraph inside a quote) is not converted. The old
+  code appended to any non-empty line before another, which caught it by accident along with
+  the headings and tables. Converting it means treating a quote line followed by a quote line
+  as a join, and checking that `>` alone separates paragraphs; left until someone needs it.
 
 ## How to test
 
@@ -145,7 +161,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Test | Model: parse + `Document.MergeParagraphContinuations` on the three blocks `a` / `b\` / `c`, expect blocks `a\nb\` and `c`. UI: load `a\nb\nc`, type `\` at the end of `b`, recompute layout, expect the same two blocks. UI: visual line count is 2 |
 | Risk | Touches the merge that runs on every layout pass. Check existing continuation tests |
 
-### A2. "Convert to hard breaks" misfires *(verified)*
+### A2. "Convert to hard breaks" misfires *(done, see Done)*
 
 | | |
 |---|---|

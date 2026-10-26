@@ -253,6 +253,59 @@ public class HardBreakEditingTests
         markdown!.Replace("\r\n", "\n").TrimEnd('\n').Should().Be(expected);
     }
 
+    // --- A2: "Convert to hard breaks" breaks the lines of paragraphs, and nothing else ---
+
+    [StaTheory]
+    [InlineData("a\nb\nc", "a\\\nb\\\nc")]
+    [InlineData("- one\ntwo\nthree", "- one\\\ntwo\\\nthree")]
+    [InlineData("foo\\\\\nbar", "foo\\\\\\\nbar")]
+    [InlineData("# T\na\nb\n\n| a |\n|---|\n- x\n- y\n\n---", "# T\na\\\nb\n\n| a |\n|---|\n- x\n- y\n\n---")]
+    [InlineData("```\na\nb\n```", "```\na\nb\n```")]
+    public void ConvertToHardBreaks_BreaksOnlyParagraphLines(string text, string expected)
+    {
+        var canvas = CreateCanvas(text, DocsCanvas.EditMode.Source);
+
+        canvas.ConvertToHardBreaks();
+
+        Text(canvas).Should().Be(expected);
+    }
+
+    [StaFact]
+    public void ConvertToHardBreaks_UsesTheHardBreakSetting()
+    {
+        var canvas = CreateCanvas("a\nb", DocsCanvas.EditMode.Source);
+        canvas.SetHardBreak(DocsCanvas.HardBreakStyle.TrailingSpaces);
+
+        canvas.ConvertToHardBreaks();
+
+        Text(canvas).Should().Be("a  \nb");
+    }
+
+    [StaTheory]
+    [InlineData("a\nb", true)]
+    [InlineData("- one\n- two", false)]
+    [InlineData("<!--@fg:red-->foo\\<!--/@fg-->\nbar", false)]
+    [InlineData("# T\n\npara", false)]
+    public void CanConvertToHardBreaks_OnlyWhereASoftBreakIs(string text, bool expected)
+    {
+        // An ordinary paragraph is one merged block; the command used to look only between blocks.
+        CreateCanvas(text, DocsCanvas.EditMode.Source).CanConvertToHardBreaks.Should().Be(expected);
+    }
+
+    [StaFact]
+    public void ConvertToHardBreaks_KeepsTheCaretOnItsCharacter()
+    {
+        var canvas = CreateCanvas("ab\ncd", DocsCanvas.EditMode.Source);
+        canvas.TestSetCursor(0, 4); // between "c" and "d" of the merged block
+
+        canvas.ConvertToHardBreaks();
+        canvas.TestComputeLayout();
+
+        Text(canvas).Should().Be("ab\\\ncd");
+        string line = canvas.TestGetBlockText(canvas.TestCursorBlock);
+        line[..canvas.TestCursorOffset].Should().EndWith("c");
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

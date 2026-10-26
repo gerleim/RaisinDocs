@@ -212,45 +212,62 @@ public partial class DocsCanvas
     public void ConvertToHardBreaks()
     {
         SealAndStopTimer();
-        int sb, eb;
-        if (_doc.HasSelection)
-        {
-            var sel = _doc.GetOrderedSelection();
-            sb = sel.startBlock;
-            eb = sel.endBlock;
-        }
-        else
-        {
-            sb = 0;
-            eb = _doc.BlockCount - 1;
-        }
+        var softBreaks = FindSoftBreaks();
         string marker = _hardBreak == HardBreakStyle.Backslash ? "\\" : "  ";
         _doc.BeginUndoGroup();
-        _doc.AddHardBreaks(sb, eb, marker, MarkdownParser.GetFenceBacktickCount);
+        _doc.InsertAt(softBreaks, marker);
         _doc.SealUndoGroup();
         InvalidateLayout();
         EnsureCursorVisible();
         RaiseFormattingChanged();
     }
 
-    public bool CanConvertToHardBreaks
+    public bool CanConvertToHardBreaks => FindSoftBreaks().Count > 0;
+
+    /// <summary>
+    /// The ends of lines that a soft break joins to the next line of the same paragraph, in the
+    /// selected blocks or, with no selection, the whole document. A merged paragraph holds its
+    /// soft breaks as newlines inside the block. A list item or blockquote line never merges
+    /// with the lazy continuation line after it, so that join is between two blocks.
+    /// </summary>
+    private List<(int Block, int Offset)> FindSoftBreaks()
     {
-        get
+        var result = new List<(int Block, int Offset)>();
+        if (_doc.BlockCount == 0) return result;
+        ComputeLayout();
+        if (_parsedBlocks == null) return result;
+
+        int sb = 0, eb = _doc.BlockCount - 1;
+        if (_doc.HasSelection)
+            (sb, _, eb, _) = _doc.GetOrderedSelection();
+        eb = Math.Min(eb, _parsedBlocks.Count - 1);
+
+        for (int i = sb; i <= eb; i++)
         {
-            int sb, eb;
-            if (_doc.HasSelection)
+            var parsed = _parsedBlocks[i];
+            string text = _doc.GetBlockText(i);
+            if (text.Length == 0) continue;
+
+            if (parsed.Kind == BlockKind.Paragraph)
             {
-                var sel = _doc.GetOrderedSelection();
-                sb = sel.startBlock;
-                eb = sel.endBlock;
+                for (int nl = text.IndexOf('\n'); nl >= 0; nl = text.IndexOf('\n', nl + 1))
+                {
+                    if (!MarkdownParser.IsTrailingHardBreak(parsed, text[..nl]))
+                        result.Add((i, nl));
+                }
             }
-            else
+
+            if (i < eb
+                && parsed.Kind is BlockKind.Paragraph or BlockKind.UnorderedListItem or BlockKind.OrderedListItem
+                    or BlockKind.TaskListItemUnchecked or BlockKind.TaskListItemChecked or BlockKind.Blockquote
+                && _parsedBlocks[i + 1].Kind == BlockKind.Paragraph
+                && _doc.GetBlockText(i + 1).Length > 0
+                && !MarkdownParser.IsTrailingHardBreak(parsed, text))
             {
-                sb = 0;
-                eb = _doc.BlockCount - 1;
+                result.Add((i, text.Length));
             }
-            return _doc.HasSoftBreaks(sb, eb, MarkdownParser.GetFenceBacktickCount);
         }
+        return result;
     }
 
     public void InsertLink()
