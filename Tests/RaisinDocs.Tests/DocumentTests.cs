@@ -2318,6 +2318,96 @@ public class DocumentTests
         doc.GetBlockText(0).Should().Be("foo\n*");
     }
 
+    [Theory]
+    [InlineData("\\")]
+    [InlineData("  ")]
+    public void HardBreakOnAMiddleLine_EndsTheMerge(string hardBreak)
+    {
+        // Only the end of a block is checked for a hard break, so merging the line after one
+        // would bury the break mid-block, where visual mode shows it as a literal "\".
+        var doc = new Document();
+        doc.SetText($"a\nb{hardBreak}\nc");
+
+        LayoutPass(doc);
+
+        doc.BlockCount.Should().Be(2);
+        doc.GetBlockText(0).Should().Be($"a\nb{hardBreak}");
+        doc.GetBlockText(1).Should().Be("c");
+
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(2, "a pass that changes nothing must leave the blocks alone");
+    }
+
+    [Theory]
+    [InlineData("\\")]
+    [InlineData("  ")]
+    public void HardBreakTypedOntoAMergedLine_SplitsTheMerge(string hardBreak)
+    {
+        var doc = new Document();
+        doc.SetText("a\nb\nc");
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(1);
+
+        doc.CursorBlock = 0;
+        doc.CursorOffset = 3;   // end of "b"
+        doc.CollapseSelection();
+        foreach (char c in hardBreak) doc.Insert(c);
+
+        LayoutPass(doc);
+
+        doc.BlockCount.Should().Be(2);
+        doc.GetBlockText(0).Should().Be($"a\nb{hardBreak}");
+        doc.GetBlockText(1).Should().Be("c");
+        doc.CursorBlock.Should().Be(0);
+        doc.CursorOffset.Should().Be(3 + hardBreak.Length, "the cursor stays after what was typed");
+    }
+
+    [Fact]
+    public void HardBreakRemovedFromAMergedLine_MergesAgain()
+    {
+        var doc = new Document();
+        doc.SetText("a\nb\\\nc");
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(2);
+
+        doc.RemoveTextAt(0, 3, 1);   // the "\" after "b"
+        LayoutPass(doc);
+
+        doc.BlockCount.Should().Be(1);
+        doc.GetBlockText(0).Should().Be("a\nb\nc");
+    }
+
+    [Fact]
+    public void EscapedBackslashOnAMiddleLine_StaysMerged()
+    {
+        // "C:\\" ends in an escaped backslash, not a hard break. It looks like one to the cheap
+        // pre-check, so the parse has to settle it - without splitting on every pass.
+        var doc = new Document();
+        doc.SetText("a\nC:\\\\\nc");
+
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(1);
+
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(1);
+        doc.GetBlockText(0).Should().Be("a\nC:\\\\\nc");
+    }
+
+    [Fact]
+    public void TrailingSpacesInsideAMultiLineCodeSpan_StayMerged()
+    {
+        // CommonMark example 335: "bar  " is inside the code span the first line opens, so its
+        // spaces are code, not a hard break - which the line on its own cannot see.
+        var doc = new Document();
+        doc.SetText("``\nfoo\nbar  \nbaz\n``");
+
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(1);
+
+        LayoutPass(doc);
+        doc.BlockCount.Should().Be(1);
+    }
+
     [Fact]
     public void MergedContinuation_SplitShiftsTheBlocksBelow()
     {

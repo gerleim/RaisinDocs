@@ -34,6 +34,18 @@ confirmed A1 and A10 with a throwaway UI test.
   landed one character short (the backward skip steps past the start of the hidden range); it now
   stops before the markup. A link made from a selection ending after the marker stops before it,
   in both modes (`GetLinkSelection`). Tests: `HardBreakCaretTests`.
+- **A1.** The paragraph merge stops after a line that ends in a hard break
+  (`MarkdownParser.FirstHardBreakLine`), and `SplitStaleContinuations` now also suspects a merged
+  block when a line other than the last ends like a break (`Document.MergeMayBeStale`), so a break
+  typed onto a middle line splits it and removing it merges again. A line can't judge alone: a
+  code span opened on an earlier line makes its `\` or spaces code (CommonMark example 335), so a
+  suspect line is checked against the paragraph's joined text. The first-line check (`:1167`) is
+  still per line, so `` `a  `` / `` b` `` would not merge; untouched, as it predates this.
+  Tests: `DocumentTests.HardBreak*`, `EscapedBackslashOnAMiddleLine_StaysMerged`,
+  `TrailingSpacesInsideAMultiLineCodeSpan_StayMerged`.
+- **A10.** Shift+Enter at the end of a merged paragraph's line drops the soft break the split
+  left at the start of the second half (`ListFormattingHandler.HandleEnter`). Plain Enter is
+  unchanged. Tests: `EnterKeyTests.ShiftEnter_AtSoftBreak_ReplacesItWithHardBreak`.
 
 ## How to test
 
@@ -66,7 +78,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 
 ## A. Clear bugs — fix
 
-### A1. A hard break on a middle line of a paragraph is lost *(verified)*
+### A1. A hard break on a middle line of a paragraph is lost *(done, see Done)*
 
 | | |
 |---|---|
@@ -161,7 +173,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Expected | Fix the cause, not each insertion: every visual-mode caret move ends before the trailing hidden marker. A selection-based link must also clamp its end (`[foo\](url)` escapes the bracket) |
 | Test | UI, visual: for each navigation key, assert the caret offset is before the marker. One insertion test per operation to lock it in |
 
-### A10. Shift+Enter at a soft break makes a paragraph break *(verified by a probe test)*
+### A10. Shift+Enter at a soft break makes a paragraph break *(done, see Done)*
 
 | | |
 |---|---|

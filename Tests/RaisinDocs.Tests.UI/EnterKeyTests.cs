@@ -153,6 +153,32 @@ public class EnterKeyTests
         canvas.TestGetBlockText(1).Should().Be("");
     }
 
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Source, DocsCanvas.HardBreakStyle.Backslash)]
+    [InlineData(DocsCanvas.EditMode.Source, DocsCanvas.HardBreakStyle.TrailingSpaces)]
+    [InlineData(DocsCanvas.EditMode.Visual, DocsCanvas.HardBreakStyle.Backslash)]
+    [InlineData(DocsCanvas.EditMode.Visual, DocsCanvas.HardBreakStyle.TrailingSpaces)]
+    public void ShiftEnter_AtSoftBreak_ReplacesItWithHardBreak(DocsCanvas.EditMode mode, DocsCanvas.HardBreakStyle style)
+    {
+        // "asd" and "123" are one block joined by a soft break. Splitting before that "\n" left
+        // it at the start of the second half, where it saved as a blank line: a paragraph break,
+        // with the new "\" stranded at the end of the first paragraph.
+        var canvas = CreateCanvas("asd\n123");
+        canvas.TestSetEditMode(mode);
+        canvas.SetHardBreak(style);
+        canvas.TestComputeLayout();
+        canvas.TestBlockCount.Should().Be(1);
+        canvas.TestSetCursor(0, 3); // end of "asd"
+
+        canvas.TestHandleEnter(shift: true);
+
+        string marker = style == DocsCanvas.HardBreakStyle.Backslash ? "\\" : "  ";
+        canvas.GetText().Replace("\r\n", "\n").Should().Be($"asd{marker}\n123");
+        canvas.TestCursorBlock.Should().Be(1);
+        canvas.TestCursorOffset.Should().Be(0);
+        canvas.TestGetBlockText(1).Should().Be("123");
+    }
+
     // --- Enter auto-continuation: bullet lists ---
 
     [StaFact]

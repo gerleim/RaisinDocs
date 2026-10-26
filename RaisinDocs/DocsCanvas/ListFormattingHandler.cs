@@ -52,6 +52,13 @@ internal class ListFormattingHandler
                     _doc.Document.Paste(marker);
             }
             _doc.Document.InsertParagraphBreak();
+            // At the end of a merged paragraph's line the split lands just before its soft break,
+            // which would start the second half and save as a blank line - a paragraph break.
+            // The new block boundary takes its place. Plain Enter keeps it: there it is the empty
+            // line the caret is left on.
+            int block = _doc.Document.CursorBlock;
+            if (_doc.GetBlockText(block).StartsWith('\n'))
+                _doc.Document.RemoveTextAt(block, 0, 1);
         }
         else if (ctrl)
         {

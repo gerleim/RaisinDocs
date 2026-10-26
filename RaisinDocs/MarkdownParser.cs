@@ -1168,6 +1168,7 @@ public static class MarkdownParser
                 continue;
 
             var continuations = new List<ParsedBlock>();
+            var lines = new List<string> { blockText };
             for (int j = i + 1; j < blocks.Count; j++)
             {
                 string text = getBlockText(j);
@@ -1181,6 +1182,7 @@ public static class MarkdownParser
                 if (blocks[j].Kind == BlockKind.Paragraph)
                 {
                     continuations.Add(blocks[j]);
+                    lines.Add(text);
                     continue;
                 }
 
@@ -1188,12 +1190,44 @@ public static class MarkdownParser
                 break;
             }
 
+            // A hard break has to stay at the end of a block, the only place it is looked for:
+            // the line after it starts the next block, as after a first line that ends in one.
+            int cut = FirstHardBreakLine(blocks, i, lines);
+            if (cut > 0)
+                continuations.RemoveRange(cut, continuations.Count - cut);
+
             if (continuations.Count > 0)
             {
                 // Mark this paragraph as having continuations
                 blocks[i] = blocks[i] with { Children = continuations };
             }
         }
+    }
+
+    /// <summary>
+    /// The first of <paramref name="lines"/> - a paragraph's first line and the continuations
+    /// after it, at <paramref name="first"/> on - that ends in a hard break, not counting the first
+    /// line or the last; -1 if none does. A line cannot tell on its own: a code span opened on an
+    /// earlier line makes its "\" or trailing spaces code, not a break, so a line that looks like
+    /// one is checked against the paragraph's joined text.
+    /// </summary>
+    private static int FirstHardBreakLine(List<ParsedBlock> blocks, int first, List<string> lines)
+    {
+        List<StyledRun>? runs = null;
+        int lineStart = lines[0].Length + 1;
+        for (int k = 1; k < lines.Count - 1; k++)
+        {
+            int marker = GetTrailingHardBreakStart(blocks[first + k], lines[k]);
+            if (marker >= 0)
+            {
+                runs ??= ParseInlines(string.Join('\n', lines));
+                int pos = lineStart + marker;
+                if (!runs.Any(r => r.Style == InlineStyle.Code && pos >= r.Start && pos < r.Start + r.Length))
+                    return k;
+            }
+            lineStart += lines[k].Length + 1;
+        }
+        return -1;
     }
 
     private static void BuildHierarchy(List<ParsedBlock> blocks, Func<int, string> getBlockText)

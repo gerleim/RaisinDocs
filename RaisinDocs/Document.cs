@@ -1122,7 +1122,7 @@ public class Document
             if (!ContainsNewline(_blocks[i])) continue;
 
             var lines = _blocks[i].ToString().Split('\n');
-            if (!AnyLineIsBlockLevel(lines)) continue;
+            if (!MergeMayBeStale(lines)) continue;
             if (MarkdownParser.MergeStillHolds(lines)) continue;
 
             SplitBlockIntoLines(i, lines);
@@ -1146,14 +1146,25 @@ public class Document
 
     /// <summary>
     /// Cheap pre-filter for <see cref="SplitStaleContinuations"/>: whether any line on its own
-    /// looks like something other than a paragraph. False here means the merge cannot have gone
-    /// stale, and the parse it would take to be sure is skipped.
+    /// looks like something other than a paragraph, or any line but the last ends the way a hard
+    /// break does - the merge stops at one, so a break typed onto a middle line ends it there.
+    /// False here means the merge cannot have gone stale, and the parse it would take to be sure
+    /// is skipped. A false true is harmless: the parse settles it.
     /// </summary>
-    private static bool AnyLineIsBlockLevel(string[] lines)
+    private static bool MergeMayBeStale(string[] lines)
     {
-        foreach (var line in lines)
-            if (MarkdownParser.ClassifyBlock(line) != BlockKind.Paragraph) return true;
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (MarkdownParser.ClassifyBlock(lines[i]) != BlockKind.Paragraph) return true;
+            if (i < lines.Length - 1 && EndsLikeHardBreak(lines[i])) return true;
+        }
         return false;
+    }
+
+    private static bool EndsLikeHardBreak(string line)
+    {
+        int end = MarkdownParser.GetContentEnd(line);
+        return end > 0 && (line[end - 1] == '\\' || end >= 2 && line[end - 1] == ' ' && line[end - 2] == ' ');
     }
 
     /// <summary>
