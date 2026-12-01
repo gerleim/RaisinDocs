@@ -807,7 +807,7 @@
     "start_line": 1486,
     "end_line": 1491,
     "section": "Setext headings",
-    "text": "[H2: Foo]\n[UNKNOWN: ----]"
+    "text": "[H2: Foo\\]\n[UNKNOWN: ----]"
   },
   {
     "markdown": "`Foo\n----\n`\n\n<a title=\"a lot\n---\nof dashes\"/>\n",
@@ -5811,7 +5811,7 @@
     "start_line": 9341,
     "end_line": 9345,
     "section": "Hard line breaks",
-    "text": "[H3: foo]"
+    "text": "[H3: foo\\]"
   },
   {
     "markdown": "### foo  \n",

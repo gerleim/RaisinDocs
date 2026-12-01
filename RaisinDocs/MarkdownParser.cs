@@ -1601,6 +1601,39 @@ public static class MarkdownParser
     }
 
     /// <summary>
+    /// Whether the line after block <paramref name="index"/> continues its paragraph, so that a
+    /// hard break ending the block breaks before it. A heading, a table row, a line before a block
+    /// that interrupts the paragraph, or the document's last line has nothing to break before:
+    /// CommonMark shows a <c>\</c> there as text. An empty next line counts as continuing, because
+    /// Shift+Enter leaves one while the new line is still to be typed, and the editor cannot tell
+    /// it from a blank line in the file.
+    /// </summary>
+    public static bool NextLineContinues(IReadOnlyList<ParsedBlock> blocks, int index, Func<int, string> getBlockText)
+    {
+        if (index + 1 >= blocks.Count) return false;
+        var kind = blocks[index].Kind;
+        if (kind is not (BlockKind.Paragraph or BlockKind.UnorderedListItem or BlockKind.OrderedListItem
+            or BlockKind.TaskListItemUnchecked or BlockKind.TaskListItemChecked or BlockKind.Blockquote))
+            return false;
+
+        // A continuation line, lazy or not, parses as a paragraph of its own.
+        var next = blocks[index + 1];
+        if (next.Kind == BlockKind.Paragraph) return true;
+
+        string nextText = getBlockText(index + 1);
+        if (string.IsNullOrWhiteSpace(nextText)) return true;
+
+        // Inside a quote, the next quote line continues the paragraph unless it starts a block.
+        if (kind == BlockKind.Blockquote && next.Kind == BlockKind.Blockquote)
+        {
+            string inner = nextText.TrimStart(' ');
+            inner = inner.Length > 1 && inner[1] == ' ' ? inner[2..] : inner[1..];
+            return string.IsNullOrWhiteSpace(inner) || ClassifyBlock(inner) == BlockKind.Paragraph;
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Offset where the block's trailing hard-break marker (<c>\</c> or the trailing spaces)
     /// begins, or -1 when the block does not end in a hard break.
     /// </summary>

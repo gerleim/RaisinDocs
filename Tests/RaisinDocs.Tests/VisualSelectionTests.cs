@@ -146,6 +146,18 @@ public class VisualSelectionTests
     }
 
     [Fact]
+    public void AShownBackslash_IsCopied()
+    {
+        // With no line to break before, the "\" is shown as text (B2), and is copied like text.
+        const string text = "# Title\\";
+        var parsed = MarkdownParser.Parse(_ => text, 1);
+        var map = BlockVisualMap.Compute(parsed[0], text, parsed, _ => text,
+            nextLineContinues: MarkdownParser.NextLineContinues(parsed, 0, _ => text));
+
+        VisualSelection.BlockSelectionText(parsed[0], map, text, 2, 8).Should().Be("# Title\\");
+    }
+
+    [Fact]
     public void ABreakBetweenSelectedLines_IsKept()
     {
         CopyLines(["foo\\", "bar\\"], 0, 0, 1, 3).Should().Be("foo\\\r\nbar");

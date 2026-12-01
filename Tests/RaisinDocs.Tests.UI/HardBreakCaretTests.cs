@@ -87,22 +87,25 @@ public class HardBreakCaretTests
         CaretShouldBe(canvas, 0, 3);
     }
 
+    // On the document's last line a "\" has no line to break before: it is shown, as text (B2),
+    // and the caret goes past it like past any other character.
+
     [StaFact]
-    public void CtrlEnd_OnLineEndingInHardBreak_StopsBeforeIt()
+    public void CtrlEnd_OnLastLineEndingInBackslash_GoesPastIt()
     {
         var canvas = CreateCanvas("# title\nfoo\\");
         canvas.TestSetCursor(0, 2);
         canvas.TestNavigate(Key.End, ctrl: true);
-        CaretShouldBe(canvas, 1, 3);
+        CaretShouldBe(canvas, 1, 4);
     }
 
     [StaFact]
-    public void Right_BeforeHardBreakOnLastLine_StaysBeforeIt()
+    public void Right_BeforeBackslashOnLastLine_GoesPastIt()
     {
         var canvas = CreateCanvas("# title\nfoo\\");
         canvas.TestSetCursor(1, 3);
         canvas.TestNavigate(Key.Right);
-        CaretShouldBe(canvas, 1, 3);
+        CaretShouldBe(canvas, 1, 4);
     }
 
     [StaFact]

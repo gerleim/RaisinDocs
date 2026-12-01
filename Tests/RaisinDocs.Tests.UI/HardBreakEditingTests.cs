@@ -306,6 +306,76 @@ public class HardBreakEditingTests
         line[..canvas.TestCursorOffset].Should().EndWith("c");
     }
 
+    // --- B2: visual mode hides a "\" only where it breaks the line ---
+
+    [StaTheory]
+    [InlineData("# Title\\", 0, 7)]                         // 1. ATX heading
+    [InlineData("Title\\\n===", 0, 5)]                      // 2. setext heading
+    [InlineData("foo\\\n# Next", 0, 3)]                     // 4. before a block that interrupts
+    [InlineData("foo\\", 0, 3)]                             // 5. the document's last line
+    [InlineData("- one\\\n- two", 0, 5)]                    // 6. before the next item
+    [InlineData("- one\\", 0, 5)]                           // 7. the list's last line
+    [InlineData("> quote\\", 0, 7)]                         // 8. the quote's last line
+    [InlineData("| a | b |\n|---|---|\n| c | d\\", 2, 7)]   // 9. a table row's last cell
+    [InlineData("> a\\\n> # h", 0, 3)]                      // a quote line before a heading in it
+    public void BackslashWithNoLineToBreakBefore_IsShown(string text, int block, int offset)
+    {
+        var canvas = CreateCanvas(text);
+
+        canvas.TestGetBlockText(block)[offset].Should().Be('\\');
+        canvas.TestIsHiddenInVisual(block, offset).Should().BeFalse();
+    }
+
+    [StaTheory]
+    [InlineData("foo\\\nbar", 0, 3)]
+    [InlineData("- one\\\n  two", 0, 5)]
+    [InlineData("- one\\\nlazy", 0, 5)]
+    [InlineData("> a\\\n> b", 0, 3)]
+    [InlineData("foo\\\n\nbar", 0, 3)]   // 3. before a blank line: hidden, as after Shift+Enter
+    [InlineData("> a\\\n>", 0, 3)]
+    public void BackslashThatBreaks_IsHidden(string text, int block, int offset)
+    {
+        var canvas = CreateCanvas(text);
+
+        canvas.TestGetBlockText(block)[offset].Should().Be('\\');
+        canvas.TestIsHiddenInVisual(block, offset).Should().BeTrue();
+    }
+
+    [StaFact]
+    public void ShiftEnter_AtTheEndOfAParagraph_ShowsNoBackslash()
+    {
+        var canvas = CreateCanvas("foo");
+        canvas.TestSetCursor(0, 3);
+
+        canvas.TestHandleEnter(shift: true);
+        canvas.TestComputeLayout();
+
+        canvas.TestGetBlockText(0).Should().Be("foo\\");
+        canvas.TestIsHiddenInVisual(0, 3).Should().BeTrue();
+    }
+
+    [StaFact]
+    public void TrailingSpacesInAHeading_StayHidden()
+    {
+        // Spaces that break nothing render as nothing, unlike a "\".
+        var canvas = CreateCanvas("# Title  ");
+
+        canvas.TestIsHiddenInVisual(0, 7).Should().BeTrue();
+        canvas.TestIsHiddenInVisual(0, 8).Should().BeTrue();
+    }
+
+    [StaFact]
+    public void Backspace_AfterAShownBackslash_KeepsIt()
+    {
+        // The "\" ending the heading is text the user sees, not a break to delete with the join.
+        var canvas = CreateCanvas("# T\\\nbar");
+        canvas.TestSetCursor(1, 0);
+
+        canvas.TestNavigate(Key.Back);
+
+        canvas.TestGetBlockText(0).Should().Be("# T\\bar");
+    }
+
     [StaFact]
     public void Backspace_InSourceMode_KeepsTheVisibleMarker()
     {

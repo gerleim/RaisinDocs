@@ -172,9 +172,14 @@ public class BlockVisualMap
     private static string OrderedListPrefix(string number, char delim, int nestingLevel) =>
         NestingIndentString(nestingLevel) + "  " + number + delim + "  ";
 
+    /// <param name="nextLineContinues">
+    /// Whether the line after this block continues its paragraph
+    /// (<see cref="MarkdownParser.NextLineContinues"/>): a trailing <c>\</c> is hidden only then.
+    /// The default keeps hiding it, for callers that do not know where the block sits.
+    /// </param>
     public static BlockVisualMap Compute(ParsedBlock parsed, string blockText,
         IReadOnlyList<ParsedBlock>? allBlocks = null, Func<int, string>? getBlockText = null,
-        Dictionary<ParsedBlock, int>? parentMap = null)
+        Dictionary<ParsedBlock, int>? parentMap = null, bool nextLineContinues = true)
     {
         var ranges = new List<HiddenRange>();
         string? replacementPrefix = null;
@@ -348,8 +353,11 @@ public class BlockVisualMap
             // Check if it's a backslash or trailing spaces
             if (effectiveEnd > 0 && blockText[effectiveEnd - 1] == '\\')
             {
-                // Backslash hard break - hide just the backslash
-                ranges.Add(new HiddenRange(effectiveEnd - 1, 1));
+                // Backslash hard break - hide just the backslash, where it breaks. With no line
+                // to break before, CommonMark shows it as text. Trailing spaces have no such
+                // case: wherever they break nothing, they render as nothing.
+                if (nextLineContinues)
+                    ranges.Add(new HiddenRange(effectiveEnd - 1, 1));
             }
             else if (parsed.Kind is not BlockKind.FencedCodeLine and not BlockKind.IndentedCodeLine && effectiveEnd >= 2
                      && blockText[effectiveEnd - 1] == ' ' && blockText[effectiveEnd - 2] == ' ')

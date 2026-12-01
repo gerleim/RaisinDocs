@@ -101,7 +101,8 @@ public partial class DocsCanvas
                 var parentMap = BlockVisualMap.BuildParentMap(_content.ParsedBlocks);
 
                 for (int i = 0; i < _doc.BlockCount; i++)
-                    _content.VisualMaps.Add(BlockVisualMap.Compute(_content.ParsedBlocks[i], getText(i), _content.ParsedBlocks, getText, parentMap));
+                    _content.VisualMaps.Add(BlockVisualMap.Compute(_content.ParsedBlocks[i], getText(i), _content.ParsedBlocks, getText, parentMap,
+                        MarkdownParser.NextLineContinues(_content.ParsedBlocks, i, getText)));
             }
             _t = LayoutDiag.Mark("maps", _t);
 

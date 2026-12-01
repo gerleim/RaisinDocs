@@ -1941,7 +1941,9 @@ public partial class DocsCanvas
                 blockText = _doc.Document.GetBlockText(vl.BlockIndex);
             }
 
-            int hardBreakClip = HardBreakClip(parsed, blockText);
+            // Visual mode needs no clip: a hidden marker takes no width, and a "\" that is shown
+            // is text, coloured with the rest.
+            int hardBreakClip = _visual.IsVisual ? int.MaxValue : HardBreakClip(parsed, blockText);
             int vlEnd = vl.StartOffset + vl.Length;
 
             foreach (var cs in colorSpans)

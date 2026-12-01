@@ -127,8 +127,8 @@ internal static class VisualSelection
 
     /// <summary>The markdown for the raw range [<paramref name="from"/>, <paramref name="to"/>) of one block.</summary>
     /// <param name="keepTrailingBreak">
-    /// Whether the hard-break marker ending the block comes along when the selection reaches it.
-    /// It is the line break the user sees, after the last selected character: copied, it would
+    /// Whether the hidden hard-break marker ending the block comes along when the selection reaches
+    /// it. It is the line break the user sees, after the last selected character: copied, it would
     /// show as a "\" pasted mid-line, or add a break pasted at a line end.
     /// </param>
     internal static string BlockSelectionText(ParsedBlock parsed, BlockVisualMap map, string text, int from, int to,
@@ -157,8 +157,9 @@ internal static class VisualSelection
         }
 
         // Only the marker: a colour close tag after it is the construct's, and still comes along.
+        // And only a hidden one: a "\" with no line to break before is shown, as text.
         int breakStart = keepTrailingBreak ? -1 : MarkdownParser.GetTrailingHardBreakStart(parsed, text);
-        if (breakStart >= to) breakStart = -1;
+        if (breakStart >= to || (breakStart >= 0 && !map.IsHidden(breakStart))) breakStart = -1;
         if (from == 0 && to == text.Length && breakStart < 0) return text;
 
         var include = new bool[text.Length];

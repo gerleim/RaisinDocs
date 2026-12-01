@@ -334,7 +334,8 @@ internal class VisualModeManager
     /// Removes the hard-break marker ending <paramref name="block"/>, which is about to be joined to
     /// the line after it. In visual mode the hidden marker is the line break the user sees, so
     /// deleting the break deletes it; left behind it would sit mid-line, shown as a literal "\" or
-    /// escaping whatever follows. False when the block has no hard break.
+    /// escaping whatever follows. False when the block has no hard break, or one that is shown: a
+    /// "\" with no line to break before is text the user can see, and stays.
     /// </summary>
     private bool RemoveTrailingHardBreak(int block)
     {
@@ -342,6 +343,7 @@ internal class VisualModeManager
         string text = _doc.Document.GetBlockText(block);
         int start = MarkdownParser.GetTrailingHardBreakStart(_content.ParsedBlocks[block], text);
         if (start < 0) return false;
+        if (_content.VisualMaps is { } maps && block < maps.Count && !maps[block].IsHidden(start)) return false;
         _doc.Document.RemoveTextAt(block, start, MarkdownParser.GetContentEnd(text) - start);
         return true;
     }

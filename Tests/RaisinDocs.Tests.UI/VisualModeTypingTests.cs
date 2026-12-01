@@ -171,8 +171,9 @@ public class VisualModeTypingTests
     [StaFact]
     public void Type_AtEndOfLineWithTrailingBackslash_InsertsBeforeBackslash()
     {
-        // Start in visual mode with "Line1\"
-        var canvas = CreateCanvas("Line1\\");
+        // Start in visual mode with "Line1\". A line follows, so the "\" breaks before it and is
+        // hidden; on the document's last line it would be shown, as text.
+        var canvas = CreateCanvas("Line1\\\nLine2");
 
         // Set cursor at end (after the backslash)
         canvas.TestSetCursor(0, 6);  // "Line1\" has length 6

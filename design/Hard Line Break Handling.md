@@ -116,6 +116,43 @@ confirmed A1 and A10 with a throwaway UI test.
   code appended to any non-empty line before another, which caught it by accident along with
   the headings and tables. Converting it means treating a quote line followed by a quote line
   as a join, and checking that `>` alone separates paragraphs; left until someone needs it.
+- **B1.** Reformat's trim keeps whether a line breaks (`Document.TrimLine`). Only spaces right at
+  the end count toward the two-space break, so `foo\t\t` and `foo \t` trim to `foo`, not
+  `foo  `. A `\` that whitespace had made text keeps one space after it (`foo\ ` stays), rather
+  than becoming a break; an escaped `foo\\ ` still trims to `foo\\`. `HasTrimmableWhitespace` now
+  asks `TrimLine` whether a line would change, so the button and the command cannot disagree: it
+  used to miss trailing tabs, and would have stayed enabled on `foo\ ` forever. `Document` still
+  knows nothing of markdown beyond these two break rules, which it already held. Both modes.
+  Tests: `DocumentTests.TrimWhitespace_KeepsWhetherTheLineBreaks`,
+  `HasTrimmableWhitespace_SeesTrailingTabs`.
+- **B2.** Decided: match CommonMark. Visual mode hides a trailing `\` only where the next line
+  continues the paragraph (`MarkdownParser.NextLineContinues`, passed to `BlockVisualMap.Compute`
+  by the layout). It is shown in a heading (ATX or setext), before a block that interrupts the
+  paragraph (a heading, the next list item, a quote line that starts a block), on the document's
+  last line, and in a table row. One exception, also decided: an empty next line counts as
+  continuing, so the `\` stays hidden right after Shift+Enter, while the new line is still empty.
+  The cost is that `foo\` / blank line / `bar` keeps it hidden too; the editor cannot tell a
+  just-made empty line from a blank line in the file. Trailing spaces stay hidden everywhere: where
+  they break nothing they render as nothing. `IsTrailingHardBreak` keeps meaning "ends in a
+  marker"; only hiding changed.
+
+  What changed with it: A7's copy and A4's join now act only on a marker the map hides, so a
+  shown `\` copies and survives a join like any text (`A7` said the marker is hidden exactly when
+  `IsTrailingHardBreak` holds; that is no longer so). B7's background clip applies in source mode
+  only: in visual mode a hidden marker takes no width, and a shown `\` is coloured with its text.
+  The print path computes its maps without the new argument and keeps hiding (print is deferred).
+  Two CommonMark snapshot entries (`spec_with_text.json`, examples 90 and 646) recorded the old
+  rendering and now match the spec: `[H2: Foo\]`, `[H3: foo\]`. Two A9 caret tests used a `\` on
+  the last line, now shown text, and became `CtrlEnd_OnLastLineEndingInBackslash_GoesPastIt` and
+  `Right_BeforeBackslashOnLastLine_GoesPastIt`. Visual only. Tests:
+  `HardBreakEditingTests.BackslashWithNoLineToBreakBefore_IsShown` (cases 1, 2, 4–9),
+  `BackslashThatBreaks_IsHidden`, `ShiftEnter_AtTheEndOfAParagraph_ShowsNoBackslash`,
+  `TrailingSpacesInAHeading_StayHidden`, `Backspace_AfterAShownBackslash_KeepsIt`,
+  `VisualSelectionTests.AShownBackslash_IsCopied`.
+
+  *Left as they were:* plain Enter (A5) still strips a `\` at or before the caret even when it is
+  shown, which cleans up a leftover rather than keeping it. Ctrl+B's selection clamp still leaves
+  a `\` outside the style (`**foo**\`), since inside it would escape the closing marker.
 
 ## How to test
 
@@ -258,7 +295,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 
 ## B. Likely bugs — confirm, then fix
 
-### B1. Reformat's trim creates hard breaks *(verified)*
+### B1. Reformat's trim creates hard breaks *(done, see Done)*
 
 | | |
 |---|---|
@@ -268,7 +305,7 @@ behaviour there is intended, or at least defensible, and should not change witho
 | Confirm | Oracle: render before and after, compare `<br />` counts |
 | Expected | Keep one space after a lone `\` (or drop both), and count only spaces toward the two-space break |
 
-### B2. Visual mode hides `\` where it isn't a break *(audit)*
+### B2. Visual mode hides `\` where it isn't a break *(done, see Done)*
 
 | | |
 |---|---|
@@ -356,4 +393,5 @@ Out of scope: print (deferred wholesale rework).
 ## Open questions
 
 1. **B2:** should visual mode show a `\` that CommonMark doesn't treat as a line break?
+   *Answered 2026-10-26: yes, except before an empty line (see Done).*
 2. **Source mode:** should it also protect the line-break marker in the four items marked *by design* (A4, A7, A9, B5)?
