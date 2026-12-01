@@ -1237,6 +1237,26 @@ public class MarkdownParserTests
     }
 
     [Fact]
+    public void Table_IndentedUnderListItem()
+    {
+        var result = ParseBlocks(
+            "- Item:",
+            "",
+            "  | A | B |",
+            "  |---|---|",
+            "  | 1 | 2 |");
+        result[2].Kind.Should().Be(BlockKind.TableHeaderRow);
+        result[3].Kind.Should().Be(BlockKind.TableSeparatorRow);
+        result[4].Kind.Should().Be(BlockKind.TableDataRow);
+        result[2].Table!.ColumnCount.Should().Be(2);
+
+        var cells = result[4].TableRow!.Cells;
+        cells.Should().HaveCount(2);
+        "  | 1 | 2 |".Substring(cells[0].Start, cells[0].Length).Trim().Should().Be("1");
+        "  | 1 | 2 |".Substring(cells[1].Start, cells[1].Length).Trim().Should().Be("2");
+    }
+
+    [Fact]
     public void Table_SingleColumn()
     {
         var result = ParseBlocks("| A |", "| --- |", "| 1 |");
@@ -2936,6 +2956,49 @@ public class MarkdownParserTests
         // Verify children are the next two paragraphs by checking their content
         result[0].Children![0].Runs[0].Length.Should().Be(6);  // "line 2"
         result[0].Children![1].Runs[0].Length.Should().Be(6);  // "line 3"
+    }
+
+    // --- A table inside a list item (design/List Item Indentation.md) ---
+
+    [Fact]
+    public void IndentedTableAfterABlankLine_BelongsToTheListItem_AndSoDoesWhatFollows()
+    {
+        var result = ParseBlocks("- item", "", "  | a | b |", "  |---|---|", "  | 1 | 2 |", "", "  after");
+
+        result[2].Kind.Should().Be(BlockKind.TableHeaderRow);
+        result[0].Children.Should().NotBeNull();
+        result[0].Children.Should().Contain([result[2], result[3], result[4], result[6]],
+            "the table rows and the paragraph after them are all indented to the item's content");
+    }
+
+    [Fact]
+    public void IndentedTableRightUnderTheItemsText_BelongsToTheListItem()
+    {
+        var result = ParseBlocks("- item", "  | a | b |", "  |---|---|", "  | 1 | 2 |");
+
+        result[1].Kind.Should().Be(BlockKind.TableHeaderRow);
+        result[0].Children.Should().Contain([result[1], result[2], result[3]]);
+    }
+
+    [Theory]
+    [InlineData("  | a | b |", true)]
+    [InlineData("  |---|---|", true)]
+    [InlineData("  - nested", true)]
+    [InlineData("  continuation", false)]
+    [InlineData("| a | b |", false)]
+    public void HasIndentedContent_KeepsATableRowsIndent(string line, bool significant)
+    {
+        MarkdownParser.HasIndentedContent(line).Should().Be(significant,
+            "trimming a table row's indent would move the table out of its list item");
+    }
+
+    [Fact]
+    public void ATableAtTheMargin_EndsTheListItem()
+    {
+        var result = ParseBlocks("- item", "", "| a | b |", "|---|---|");
+
+        result[2].Kind.Should().Be(BlockKind.TableHeaderRow);
+        (result[0].Children ?? []).Should().NotContain(result[2]);
     }
 
 }

@@ -445,7 +445,7 @@ public partial class DocsCanvas
             if (_visual.IsVisual)
             {
                 _layout.VisualLineSpacings = [];
-                _table.TableRenderer.ComputeAllTableColumnWidths(maxWidth);
+                _table.TableRenderer.ComputeAllTableColumnWidths(maxWidth, TableIndent);
                 BuildParagraphGroups();
             }
 
@@ -531,6 +531,11 @@ public partial class DocsCanvas
 
         private void ProcessBlockAndChildren(int blockIndex, ParsedBlock parsed, double maxWidth, int nestingDepth, int parentContentCol)
         {
+            // The top-level loop skips these before it gets here; a child reaches here directly - a
+            // table's separator row, in a table inside a list item.
+            if (_visual.IsVisual && parsed.IsSkippedInVisual)
+                return;
+
             if (_visual.IsVisual && _layout.BlockToGroup != null && _layout.BlockToGroup.TryGetValue(blockIndex, out var group))
             {
                 if (blockIndex == group.FirstBlock)
@@ -882,6 +887,26 @@ public partial class DocsCanvas
                 SpacingAfterMarker = 0,
                 ContentStartX = spacing.ContentStartX,
             };
+        }
+
+        /// <summary>
+        /// How far right of the margin the table whose row is <paramref name="blockIndex"/> starts:
+        /// the text column of the list item it sits in, or 0 for a table of its own.
+        /// </summary>
+        /// <remarks>
+        /// Read off the row's visual map, which takes the item's prefix the way a continuation
+        /// paragraph's does, so the table lines up with the item's text and with the paragraphs
+        /// around it. Asked before the rows are laid out, because the columns fit the width left.
+        /// </remarks>
+        private double TableIndent(int blockIndex)
+        {
+            if (_content.VisualMaps is not { } maps || blockIndex >= maps.Count) return 0;
+            var map = maps[blockIndex];
+            if (!map.IsContinuationIndent) return 0;
+
+            var parsed = _content.ParsedBlocks![blockIndex];
+            double textX = ComputeBlockTextX(parsed, map, 0, 0);
+            return ComputeBlockSpacing(parsed, map, textX).ContentStartX - DocsCanvas._padding;
         }
 
         /// <summary>

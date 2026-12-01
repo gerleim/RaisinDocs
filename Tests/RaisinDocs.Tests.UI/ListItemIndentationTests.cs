@@ -127,4 +127,103 @@ public class ListItemIndentationTests
         canvas.TestVisualLines[LineOf(canvas, 0)].Group.Should().NotBeNull();
         canvas.TestLineGlyphOriginXs(LineOf(canvas, 0))[0].Should().BeApproximately(DocsCanvas._padding, 0.01);
     }
+
+    // --- 2: a table inside a list item ---
+
+    // Blocks: 0 item, 1 blank, 2 header, 3 separator, 4 data, 5 blank, 6 paragraph.
+    private const string TableInItem = "- item text\n\n  | aa | bb |\n  |---|---|\n  | 11 | 22 |\n\n  after the table";
+
+    private static double ItemText(DocsCanvas canvas) => canvas.TestGetVisualLineContentStartX(LineOf(canvas, 0));
+
+    [StaFact]
+    public void ATableInAListItem_IsTintedFromTheItemsTextColumn()
+    {
+        var canvas = CreateCanvas(TableInItem);
+
+        var tint = canvas.TestTableRowBackgroundRect(LineOf(canvas, 4));
+        tint.Should().NotBeNull();
+        tint!.Value.X.Should().BeApproximately(ItemText(canvas), 0.01);
+    }
+
+    [StaFact]
+    public void ATableInAListItem_DrawsItsCellsInsideItsColumns()
+    {
+        var canvas = CreateCanvas(TableInItem);
+        var widths = canvas.TestTableColumnWidths(2)!;
+        double left = ItemText(canvas) + DocsCanvas._tableCellPadding;
+
+        var origins = canvas.TestLineGlyphOriginXs(LineOf(canvas, 4));
+        origins[0].Should().BeApproximately(left, 0.01, "the first cell's text");
+        origins[1].Should().BeApproximately(left + widths[0], 0.01, "the second cell's text");
+    }
+
+    [StaFact]
+    public void ATableInAListItem_TheCaretAndAClickFindItsCells()
+    {
+        var canvas = CreateCanvas(TableInItem);
+        int vi = LineOf(canvas, 4);
+        string row = canvas.TestGetBlockText(4);
+        var glyphs = canvas.TestLineGlyphLeftEdges(vi);
+        var carets = canvas.TestLineVisibleOffsetXs(vi);
+
+        carets.Select(c => row[c.Offset]).Should().Equal(['1', '1', '2', '2']);
+        for (int k = 0; k < carets.Count; k++)
+            carets[k].X.Should().BeApproximately(glyphs[k], 0.01, $"character {k} of the row");
+
+        double y = canvas.TestGetLineYPosition(vi) + 2;
+        canvas.HitTestToPosition(new Point((glyphs[2] + glyphs[3]) / 2 + 0.6, y), out int block, out int offset);
+        block.Should().Be(4);
+        offset.Should().Be(carets[3].Offset, "just right of the middle of the first \"2\"");
+    }
+
+    [StaFact]
+    public void ATableInAListItem_FitsTheWidthLeftAfterTheIndent()
+    {
+        string wide = string.Join(' ', Enumerable.Repeat("word", 30));
+        var canvas = CreateCanvas($"- item\n\n  | {wide} | {wide} |\n  |---|---|\n  | x | y |", width: 500);
+
+        double available = 500 - DocsCanvas._padding * 2 - (ItemText(canvas) - DocsCanvas._padding);
+        canvas.TestTableColumnWidths(2)!.Sum().Should().BeLessThanOrEqualTo(available + 0.01);
+    }
+
+    [StaFact]
+    public void ATableInAListItem_DoesNotShowItsSeparatorRow()
+    {
+        var canvas = CreateCanvas(TableInItem);
+
+        LinesOf(canvas, 3).Should().BeEmpty("the |---| row is markup, not a row");
+    }
+
+    [StaFact]
+    public void TheParagraphAfterATableInAListItem_StartsOnTheItemsTextColumn()
+    {
+        var canvas = CreateCanvas(TableInItem);
+
+        canvas.TestLineGlyphOriginXs(LineOf(canvas, 6))[0].Should().BeApproximately(ItemText(canvas), 0.01);
+    }
+
+    [StaTheory]
+    [InlineData(DocsCanvas.EditMode.Visual)]
+    [InlineData(DocsCanvas.EditMode.Source)]
+    public void Reflow_LeavesATableInAListItemAlone(DocsCanvas.EditMode mode)
+    {
+        const string text = "- item text\n\n  | aa | bb |\n  |---|---|\n  | 11 | 22 |";
+        var canvas = CreateCanvas(text);
+        canvas.TestSetEditMode(mode);
+        canvas.TestComputeLayout();
+
+        canvas.ReflowAll();
+
+        canvas.GetText().Replace("\r\n", "\n").Should().Be(text, "table rows are not paragraph lines to join");
+    }
+
+    [StaFact]
+    public void ATableAtTheMargin_StaysThere()
+    {
+        var canvas = CreateCanvas("| aa | bb |\n|---|---|\n| 11 | 22 |");
+
+        canvas.TestTableRowBackgroundRect(LineOf(canvas, 2))!.Value.X.Should().BeApproximately(DocsCanvas._padding, 0.01);
+        canvas.TestLineGlyphOriginXs(LineOf(canvas, 2))[0].Should().BeApproximately(
+            DocsCanvas._padding + DocsCanvas._tableCellPadding, 0.01);
+    }
 }

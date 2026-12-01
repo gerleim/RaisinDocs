@@ -37,6 +37,16 @@ public partial class DocsCanvas
 
         public bool IsShrunk(TableInfo table) => _shrunkTables.Contains(table);
 
+        /// <summary>Tables that start right of the margin - inside a list item - and by how much.</summary>
+        private readonly Dictionary<TableInfo, double> _tableIndents = new();
+
+        /// <summary>
+        /// How far right of the margin <paramref name="table"/> starts: 0 for a table of its own,
+        /// the item's text column for one inside a list item. Every X this class gives or takes
+        /// relative to the left padding already includes it.
+        /// </summary>
+        public double TableIndent(TableInfo table) => _tableIndents.TryGetValue(table, out var x) ? x : 0;
+
         /// <summary>
         /// Computes and caches the column widths for all tables in the document, shrinking the
         /// columns of any table wider than <paramref name="maxWidth"/> so it fits.
@@ -56,9 +66,14 @@ public partial class DocsCanvas
         /// same order, that FitLine wraps by - so a cell at its natural width is never wrapped by
         /// the pass that follows. Header rows measure bold through their block kind.
         /// </remarks>
-        public void ComputeAllTableColumnWidths(double maxWidth)
+        /// <param name="indentOf">
+        /// How far right of the margin the table whose first row is the given block starts; the
+        /// columns fit the width left after it. Null for none.
+        /// </param>
+        public void ComputeAllTableColumnWidths(double maxWidth, Func<int, double>? indentOf = null)
         {
             _shrunkTables.Clear();
+            _tableIndents.Clear();
             var seen = new HashSet<TableInfo>();
             for (int bi = 0; bi < _doc.BlockCount; bi++)
             {
@@ -94,7 +109,10 @@ public partial class DocsCanvas
                     minimum[c] += pad;
                 }
 
-                var widths = FitColumns(natural, minimum, maxWidth,
+                double indent = indentOf?.Invoke(bi) ?? 0;
+                if (indent > 0) _tableIndents[parsed.Table] = indent;
+
+                var widths = FitColumns(natural, minimum, maxWidth - indent,
                     3 * _rendering.Measure.MeasureCharWidth('0', BlockKind.TableHeaderRow, InlineStyle.Normal) + pad);
                 if (!ReferenceEquals(widths, natural))
                     _shrunkTables.Add(parsed.Table);
@@ -180,13 +198,14 @@ public partial class DocsCanvas
 
             double tableWidth = 0;
             foreach (var w in colWidths) tableWidth += w;
+            double tableX = DocsCanvas._padding + TableIndent(parsed.Table);
 
             dc.DrawRectangle(_rendering.Palette.TableBackground, null,
-                new Rect(DocsCanvas._padding, y, tableWidth, bgH));
+                new Rect(tableX, y, tableWidth, bgH));
 
             if (parsed.Kind == BlockKind.TableHeaderRow)
                 dc.DrawRectangle(_rendering.Palette.TableHeaderBackground, null,
-                    new Rect(DocsCanvas._padding, y, tableWidth, bgH));
+                    new Rect(tableX, y, tableWidth, bgH));
         }
 
         /// <summary>
@@ -244,7 +263,7 @@ public partial class DocsCanvas
                 {
                     double tableWidth = 0;
                     foreach (var w in colWidths) tableWidth += w;
-                    double tableX = DocsCanvas._padding;
+                    double tableX = DocsCanvas._padding + TableIndent(tableInfo);
                     double yTop = Math.Round(tableY) - effectiveScroll;
                     double tableH = Math.Round(tableBottom) - Math.Round(tableY);
 
@@ -295,7 +314,7 @@ public partial class DocsCanvas
 
             var map = MapFor(vl.BlockIndex);
             var layout = vl.TableLayout;
-            double x = DocsCanvas._padding;
+            double x = DocsCanvas._padding + TableIndent(parsed.Table);
             double lineH = _rendering.Measure.GetLineHeight(vl.BlockKind);
             int rowLines = layout?.LineCount ?? 1;
 
@@ -535,7 +554,7 @@ public partial class DocsCanvas
             var layout = vl.TableLayout;
             int drawn = Math.Min(cells.Count, colWidths.Length);
 
-            double x = 0;
+            double x = TableIndent(parsed.Table!);
             for (int c = 0; c < drawn; c++)
             {
                 var cell = cells[c];
@@ -587,7 +606,7 @@ public partial class DocsCanvas
             var baseTypeface = TextMeasurer.GetBlockBaseTypeface(parsed.Kind);
             int drawn = Math.Min(cells.Count, colWidths.Length);
 
-            double colLeft = 0;
+            double colLeft = TableIndent(parsed.Table!);
             for (int c = 0; c < drawn; c++)
             {
                 var (s, e) = cells[c].TrimContent(blockText);
@@ -624,7 +643,7 @@ public partial class DocsCanvas
         {
             var cells = parsed.TableRow!.Cells;
             int drawn = Math.Min(cells.Count, colWidths.Length);
-            double cx = 0;
+            double cx = TableIndent(parsed.Table!);
             for (int c = 0; c < drawn; c++)
             {
                 if (x < cx + colWidths[c] || c == drawn - 1)
@@ -667,7 +686,7 @@ public partial class DocsCanvas
             var map = MapFor(vl.BlockIndex);
             var layout = vl.TableLayout;
 
-            double colLeft = 0;
+            double colLeft = TableIndent(parsed.Table!);
             for (int c = 0; c < column; c++) colLeft += colWidths[c];
 
             var (s, e) = cells[column].TrimContent(blockText);

@@ -197,11 +197,12 @@ public partial class DocsCanvas
     }
 
     // The hard-break check reads past a trailing colour close tag, and knows an escaped "\\" and
-    // a "\" in a code span for text.
+    // a "\" in a code span for text. A table row is no paragraph line, indented or not: a table
+    // inside a list item is indented to the item's text.
     private static bool IsMergeableParagraph(string text) =>
         text.Length > 0
         && MarkdownParser.ClassifyBlock(text) == BlockKind.Paragraph
-        && !text.StartsWith('|')
+        && !text.TrimStart(' ', '\t').StartsWith('|')
         && !MarkdownParser.IsTrailingHardBreak(MarkdownParser.ParseInlineContent(text), text)
         && !MarkdownParser.TryExtractDivOpen(text, out _)
         && !MarkdownParser.TryExtractDivClose(text, out _)

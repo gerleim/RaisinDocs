@@ -805,6 +805,9 @@ public static class MarkdownParser
         return true;
     }
 
+    private static bool IsTableRow(BlockKind kind) =>
+        kind is BlockKind.TableHeaderRow or BlockKind.TableSeparatorRow or BlockKind.TableDataRow;
+
     private static bool IsContainerBlock(BlockKind kind) => kind is
         BlockKind.UnorderedListItem or BlockKind.OrderedListItem
         or BlockKind.TaskListItemUnchecked or BlockKind.TaskListItemChecked
@@ -935,11 +938,17 @@ public static class MarkdownParser
         }
     }
 
+    /// <summary>
+    /// Whether a line's indentation means something, so trimming it would change the document: a
+    /// nested list item's, or a table row's - a table inside a list item is indented to the
+    /// item's text, and trimmed out it would leave the item.
+    /// </summary>
     internal static bool HasIndentedContent(string text)
     {
         var (chars, _) = MeasureLeadingWhitespace(text);
         if (chars == 0) return false;
         string stripped = text[chars..];
+        if (stripped.StartsWith('|')) return true;
         var kind = ClassifyBlockContent(stripped);
         return kind is not BlockKind.Paragraph;
     }
@@ -1253,10 +1262,15 @@ public static class MarkdownParser
                     continue;
                 }
 
+                // A table row indented to a list item's content belongs to the item, as GFM has it:
+                // without this the table, and everything after it, fell out of the item.
+                bool indentedTableRow = block.Kind != BlockKind.Blockquote && IsTableRow(blocks[j].Kind)
+                    && MeasureLeadingWhitespace(text).columns >= contentColumn;
+
                 // Handle indented content after blank lines
                 if (blankStart >= 0)
                 {
-                    if (MeasureLeadingWhitespace(text).columns >= contentColumn
+                    if (indentedTableRow || MeasureLeadingWhitespace(text).columns >= contentColumn
                         && blocks[j].Kind is BlockKind.Paragraph or BlockKind.IndentedCodeLine)
                     {
                         // Blank lines + indented content are children
@@ -1267,6 +1281,13 @@ public static class MarkdownParser
                         continue;
                     }
                     break;
+                }
+
+                // The rest of a table the item already holds, or one that starts right under its text.
+                if (indentedTableRow)
+                {
+                    children.Add(blocks[j]);
+                    continue;
                 }
 
                 // Handle lazy continuations
@@ -1363,8 +1384,10 @@ public static class MarkdownParser
         var cells = new List<TableCellInfo>();
         int pos = 0;
 
-        // skip leading pipe
-        if (pos < text.Length && text[pos] == '|') pos++;
+        // skip the leading pipe, and any indentation before it (a table nested in a list item)
+        int indent = 0;
+        while (indent < text.Length && text[indent] is ' ' or '\t') indent++;
+        if (indent < text.Length && text[indent] == '|') pos = indent + 1;
 
         while (pos < text.Length)
         {

@@ -2034,7 +2034,7 @@ public partial class DocsCanvas
             if (!_table.TableColumnWidths.TryGetValue(r.Table, out var colWidths)) return;
             if (_content.ParsedBlocks![vl.BlockIndex].IsTableSeparator) return;
 
-            double xStart = 0;
+            double xStart = _table.TableRenderer.TableIndent(r.Table);
             for (int c = 0; c < r.StartCol && c < colWidths.Length; c++)
                 xStart += colWidths[c];
             double xEnd = xStart;

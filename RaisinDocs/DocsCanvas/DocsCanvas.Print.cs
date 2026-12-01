@@ -52,6 +52,10 @@ partial class DocsCanvas
         => _renderingContext.TestLineRectPaintedWith(vi, _palette.CurrentSearchMatch)
            ?? _renderingContext.TestLineRectPaintedWith(vi, _palette.SearchMatch);
 
+    /// <summary>The table tint a table row's visual line paints.</summary>
+    internal Rect? TestTableRowBackgroundRect(int vi)
+        => _renderingContext.TestLineRectPaintedWith(vi, _palette.TableBackground);
+
     /// <summary>Every X a visual line draws glyphs at, as the renderer draws them.</summary>
     internal List<double> TestLineGlyphOriginXs(int vi) => _renderingContext.TestLineGlyphOriginXs(vi);
 
@@ -406,9 +410,12 @@ partial class DocsCanvas
 
                     double tableWidth = 0;
                     foreach (var w in colWidths) tableWidth += w;
+                    // A table inside a list item starts on the item's text, where DrawTableRow
+                    // puts its cells.
+                    double tableX = _padding + _canvas._tableRenderer.TableIndent(tableInfo);
 
                     dc.DrawRectangle(_printPalette.TableBackground, null,
-                        new Rect(_padding, tableY, tableWidth, tableH));
+                        new Rect(tableX, tableY, tableWidth, tableH));
 
                     if (tableStart >= first && tableStart <= last)
                     {
@@ -416,21 +423,21 @@ partial class DocsCanvas
                         double headerH = GetLineHeight(tableStart);
                         double headerY = _lineYs[tableStart] - effectiveScroll;
                         dc.DrawRectangle(_printPalette.TableHeaderBackground, null,
-                            new Rect(_padding, headerY, tableWidth, headerH));
+                            new Rect(tableX, headerY, tableWidth, headerH));
                     }
 
                     dc.DrawRectangle(null, _printPalette.TableBorderPen,
-                        new Rect(_padding, tableY, tableWidth, tableH));
+                        new Rect(tableX, tableY, tableWidth, tableH));
 
                     for (int row = visFirst; row <= visLast; row++)
                     {
                         double rowY = _lineYs[row] - effectiveScroll;
                         if (row > tableStart)
                             dc.DrawLine(_printPalette.TableBorderPen,
-                                new Point(_padding, rowY), new Point(_padding + tableWidth, rowY));
+                                new Point(tableX, rowY), new Point(tableX + tableWidth, rowY));
                     }
 
-                    double cx = _padding;
+                    double cx = tableX;
                     for (int c = 0; c < colWidths.Length - 1; c++)
                     {
                         cx += colWidths[c];
