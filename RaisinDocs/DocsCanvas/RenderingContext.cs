@@ -1145,17 +1145,14 @@ public partial class DocsCanvas
         {
             var group = vl.Group!;
 
+            // A joined line starts on its text column - the margin for a top-level paragraph,
+            // the item's text for one nested in a list item - the same X the caret measures from.
+            double joinedTextX = _docsCanvas._layoutEngine.GetTextStartXForVisualLine(vl, index);
+
             if (HasImagesOnLine(vl, group.JoinedMap))
             {
                 // Not cached: this path draws images as well as text, so it does not reduce to
                 // a single FormattedText the way the others do.
-                // A joined line is drawn from the margin, prefix width and all - the same X
-                // DrawJoinedLine gives the cached path below, and the same one the caret uses.
-                double joinedTextX = DocsCanvas._padding;
-                if (group.JoinedMap.ReplacementPrefix != null && vl.StartOffset == 0)
-                    joinedTextX += _rendering.Measure.MeasureReplacementPrefix(
-                        group.JoinedMap.ReplacementPrefix, group.JoinedMap.PrefixMeasureKind);
-
                 DrawVisualLineWithImages(dc, vl, group.JoinedText, group.JoinedParsed,
                     group.JoinedMap, y,
                     _rendering.Measure.GetBlockFontSize(BlockKind.Paragraph), TextMeasurer.GetBlockBaseTypeface(BlockKind.Paragraph),
@@ -1164,7 +1161,7 @@ public partial class DocsCanvas
             }
 
             if (GetLineText(index) is { } ft)
-                dc.DrawText(ft, new Point(DocsCanvas._padding, y));
+                dc.DrawText(ft, new Point(joinedTextX, y));
         }
 
         /// <summary>

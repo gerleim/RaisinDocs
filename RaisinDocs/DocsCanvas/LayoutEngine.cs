@@ -535,7 +535,7 @@ public partial class DocsCanvas
             {
                 if (blockIndex == group.FirstBlock)
                 {
-                    WrapSegmentJoined(group, maxWidth);
+                    WrapSegmentJoined(group, maxWidth, nestingDepth, parentContentCol);
                 }
                 return;
             }
@@ -690,24 +690,53 @@ public partial class DocsCanvas
             }
         }
 
-        private void WrapSegmentJoined(DocsCanvas.ParagraphGroup group, double maxWidth)
+        /// <summary>
+        /// Lays a joined paragraph group out as visual lines.
+        /// </summary>
+        /// <remarks>
+        /// A group sits on its first block's text column, as a plain block does - a list item's
+        /// continuation lines merged into one block are a group, and belong under the item's text,
+        /// not at the margin. The column comes from the first block's own visual map, the same
+        /// geometry <see cref="ComputeVisualLineSpacing"/> gives every line of the group, so the
+        /// width wrapped against here is the width the lines are drawn in.
+        /// </remarks>
+        private void WrapSegmentJoined(DocsCanvas.ParagraphGroup group, double maxWidth,
+            int nestingDepth = 0, int parentContentCol = 0)
         {
             string text = group.JoinedText;
             if (text.Length == 0)
             {
                 _layout.VisualLines.Add(new DocsCanvas.VisualLine(group.FirstBlock, 0, 0, BlockKind.Paragraph)
-                { Group = group });
+                {
+                    Group = group,
+                    NestingDepth = nestingDepth,
+                    ParentContentColumn = parentContentCol
+                });
                 return;
+            }
+
+            double lineMax = maxWidth;
+            if (_visual.IsVisual && _content.VisualMaps is { } maps && group.FirstBlock < maps.Count)
+            {
+                var firstParsed = _content.ParsedBlocks![group.FirstBlock];
+                var firstMap = maps[group.FirstBlock];
+                double blockTextX = ComputeBlockTextX(firstParsed, firstMap, nestingDepth, parentContentCol);
+                lineMax -= ComputeBlockSpacing(firstParsed, firstMap, blockTextX).ContentStartX - DocsCanvas._padding;
             }
 
             var softBreaks = new HashSet<int>(group.SoftBreakOffsets);
             int pos = 0;
             while (pos < text.Length)
             {
-                int lineLen = FitLine(text, pos, maxWidth, group.JoinedParsed, group.JoinedMap,
+                int lineLen = FitLine(text, pos, lineMax, group.JoinedParsed, group.JoinedMap,
                     softBreaks: softBreaks);
                 var (bi, _) = group.JoinedToSource(pos);
-                var vl = new DocsCanvas.VisualLine(bi, pos, lineLen, BlockKind.Paragraph) { Group = group };
+                var vl = new DocsCanvas.VisualLine(bi, pos, lineLen, BlockKind.Paragraph)
+                {
+                    Group = group,
+                    NestingDepth = nestingDepth,
+                    ParentContentColumn = parentContentCol
+                };
                 if (group.JoinedMap.Images != null)
                 {
                     double imgH = GetImageMaxLineHeight(vl, group.JoinedMap);

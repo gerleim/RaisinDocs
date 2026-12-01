@@ -199,10 +199,13 @@ public partial class DocsCanvas
 
         if (vl.Group != null)
         {
+            // From the line's text column, as below: a group nested in a list item starts on the
+            // item's text, not at the margin.
+            double start = _layout.GetTextStartXForVisualLine(vl, vlIndex) - DocsCanvas._padding;
             int localOffset = Math.Clamp(offset - vl.StartOffset, 0, vl.Length);
-            if (localOffset == 0) return 0;
-            if (_rendering.LaidOutX(vlIndex, offset) is { } joinedX) return joinedX;
-            return _rendering.MeasureJoinedRange(vl.Group, vl.StartOffset, localOffset);
+            if (localOffset == 0) return start;
+            if (_rendering.LaidOutX(vlIndex, offset) is { } joinedX) return start + joinedX;
+            return start + _rendering.MeasureJoinedRange(vl.Group, vl.StartOffset, localOffset);
         }
 
         int localOff = Math.Clamp(offset - vl.StartOffset, 0, vl.Length);
@@ -442,6 +445,8 @@ public partial class DocsCanvas
     internal int HitTestInJoinedLine(int vlIndex, VisualLine vl, double x)
     {
         var group = vl.Group!;
+        // x is from the margin; the text starts at the line's text column (see XInVisualLine).
+        x -= _layout.GetTextStartXForVisualLine(vl, vlIndex) - DocsCanvas._padding;
         var softBreaks = new HashSet<int>(group.SoftBreakOffsets);
         double accum = 0;
         int runIdx = 0;
