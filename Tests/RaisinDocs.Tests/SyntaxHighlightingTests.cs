@@ -240,4 +240,104 @@ public class SyntaxHighlightingTests
         highlighter.Tokenize("ts", new[] { "let x: number;" }).Should().NotBeNull();
         highlighter.Tokenize("rs", new[] { "let x = 1;" }).Should().NotBeNull();
     }
+
+    [Fact]
+    public void Engine_NotBuilt_WhenNoFenceNamesALanguage()
+    {
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus);
+        var lines = new[] {
+            "# Title",
+            "Some text.",
+            "```",
+            "plain code",
+            "```",
+        };
+        MarkdownParser.Parse(i => lines[i], lines.Length, highlighter);
+
+        highlighter.IsEngineBuilt.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Engine_Built_OnFirstTokenize()
+    {
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus);
+        highlighter.IsEngineBuilt.Should().BeFalse();
+
+        highlighter.Tokenize("csharp", new[] { "int x;" });
+
+        highlighter.IsEngineBuilt.Should().BeTrue();
+    }
+
+    [Fact]
+    public void SetTheme_RecoloursTokens()
+    {
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus);
+        var lines = new[] { "public class Foo { }" };
+        var dark = highlighter.Tokenize("csharp", lines)!;
+
+        highlighter.SetTheme(TextMateSharp.Grammars.ThemeName.LightPlus);
+        var light = highlighter.Tokenize("csharp", lines)!;
+
+        light[0].Select(t => t.ForegroundArgb).Should().NotEqual(dark[0].Select(t => t.ForegroundArgb));
+    }
+
+    [Fact]
+    public void Background_ColdLanguage_ReturnsNull_ThenTokensArrive()
+    {
+        using var ready = new ManualResetEventSlim();
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus)
+        {
+            TokensReady = () => ready.Set(),
+        };
+        var lines = new[] { "int x = 42;" };
+
+        highlighter.Tokenize("csharp", lines).Should().BeNull("the first C# block goes to the worker");
+        ready.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken).Should().BeTrue();
+
+        var tokens = highlighter.Tokenize("csharp", lines);
+        tokens.Should().NotBeNull();
+        tokens.Should().BeEquivalentTo(
+            new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus).Tokenize("csharp", lines),
+            "the worker must produce exactly what the synchronous path does");
+    }
+
+    [Fact]
+    public void Background_WarmLanguage_TokenizesSynchronously()
+    {
+        using var ready = new ManualResetEventSlim();
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus)
+        {
+            TokensReady = () => ready.Set(),
+        };
+        highlighter.Tokenize("csharp", new[] { "int x;" });
+        ready.Wait(TimeSpan.FromSeconds(30), TestContext.Current.CancellationToken).Should().BeTrue();
+
+        // A block never seen before, as typing in a code block produces.
+        var tokens = highlighter.Tokenize("csharp", new[] { "string s = \"edited\";" });
+
+        tokens.Should().NotBeNull("a warm language must not flash uncoloured while typing");
+        tokens![0].Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public void Background_ThemeChangeDuringWork_KeepsOnlyNewThemeTokens()
+    {
+        var highlighter = new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.DarkPlus)
+        {
+            TokensReady = () => { },
+        };
+        var lines = new[] { "public class Foo { }" };
+
+        highlighter.Tokenize("csharp", lines);
+        highlighter.SetTheme(TextMateSharp.Grammars.ThemeName.LightPlus);
+
+        // Polled, not awaited on TokensReady: had the worker finished the dark-theme block before
+        // SetTheme, that signal would already have fired for tokens SetTheme then discarded.
+        List<SyntaxToken>[]? tokens = null;
+        SpinWait.SpinUntil(() => (tokens = highlighter.Tokenize("csharp", lines)) != null, TimeSpan.FromSeconds(30))
+            .Should().BeTrue();
+
+        tokens.Should().BeEquivalentTo(
+            new SyntaxHighlighter(TextMateSharp.Grammars.ThemeName.LightPlus).Tokenize("csharp", lines));
+    }
 }

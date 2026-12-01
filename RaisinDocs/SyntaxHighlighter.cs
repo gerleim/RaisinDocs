@@ -7,27 +7,73 @@ namespace RaisinDocs;
 
 public readonly record struct SyntaxToken(int Start, int Length, int ForegroundArgb);
 
+/// <remarks>
+/// The TextMate engine is built on first use, not in the constructor. Building it parses the
+/// grammar index and the theme - 53 ms measured - and a document without a fenced code block
+/// never needs it, yet DocsCanvas creates its highlighter before the first paint.
+///
+/// With <see cref="TokensReady"/> set, first-time work also leaves the UI thread. The first block
+/// of each language goes to a background worker: its grammar loads and its regexes compile there,
+/// 12 ms and 75 ms on a first C# block. Tokenize returns null meanwhile, so the block draws in
+/// the plain code colour and turns coloured when the worker reports. Colours change no width,
+/// so that costs a repaint, never a reflow. Once a language has been through the worker it is
+/// tokenized synchronously again: the expensive part was the first time, and going through the
+/// worker on every keystroke would flash the edited line uncoloured.
+/// </remarks>
 internal class SyntaxHighlighter
 {
-    private RegistryOptions _options;
-    private Registry _registry;
-    private Theme _theme;
+    // The engine. It and every call into TextMate are under _engineLock: the grammars are not
+    // thread-safe, and in background mode the worker and the UI thread both reach them.
+    private readonly object _engineLock = new();
+    private RegistryOptions? _options;
+    private Registry? _registry;
+    private Theme? _theme;
+    private int _engineGeneration = -1;
     private readonly Dictionary<string, IGrammar?> _grammarCache = new();
+
+    // What the UI thread and the worker share, under _stateLock. It is held for dictionary work
+    // only, never across a TextMate call, so the UI thread never waits behind a tokenisation.
+    private readonly object _stateLock = new();
+    private ThemeName _themeName;
+    private int _generation;   // bumped by SetTheme; work begun before that is thrown away
+    private readonly HashSet<string> _warmLanguages = new();
+    private readonly Queue<WorkItem> _queue = new();
+    private readonly HashSet<string> _queuedKeys = new();
+    private bool _workerRunning;
+
+    private sealed record WorkItem(string Key, string Language, string[] Lines, int Generation);
 
     public SyntaxHighlighter(ThemeName themeName)
     {
-        _options = new RegistryOptions(themeName);
-        _registry = new Registry(_options);
-        _theme = _registry.GetTheme();
+        _themeName = themeName;
+    }
+
+    /// <summary>
+    /// Raised on the worker thread once background tokenisation has produced tokens that an
+    /// earlier <see cref="Tokenize"/> call returned null for. Parsing again picks them up.
+    /// </summary>
+    /// <remarks>
+    /// Setting it is what turns background mode on. Left null, every call is synchronous, which
+    /// is what the parser tests and anything else that needs finished colours at once rely on.
+    /// </remarks>
+    public Action? TokensReady { get; set; }
+
+    internal bool IsEngineBuilt
+    {
+        get { lock (_engineLock) return _registry != null; }
     }
 
     public void SetTheme(ThemeName themeName)
     {
-        _options = new RegistryOptions(themeName);
-        _registry = new Registry(_options);
-        _theme = _registry.GetTheme();
-        _grammarCache.Clear();
-        _tokenCache.Clear();   // tokens carry resolved colours, so a new theme invalidates them
+        lock (_stateLock)
+        {
+            _themeName = themeName;
+            _generation++;         // the engine rebuilds on next use
+            _tokenCache.Clear();   // tokens carry resolved colours, so a new theme invalidates them
+            _warmLanguages.Clear();   // and the new engine compiles every grammar afresh
+            _queue.Clear();
+            _queuedKeys.Clear();
+        }
     }
 
     /// <summary>
@@ -55,17 +101,147 @@ internal class SyntaxHighlighter
     /// </remarks>
     private const int TokenCacheLimit = 256;
 
+    /// <returns>
+    /// Null when the language has no grammar, and in background mode also when the tokens are
+    /// still being worked out; <see cref="TokensReady"/> follows in that case.
+    /// </returns>
     public List<SyntaxToken>[]? Tokenize(string language, IReadOnlyList<string> lines)
     {
         string key = BuildCacheKey(language, lines);
-        if (_tokenCache.TryGetValue(key, out var hit)) return hit;
+        bool background = TokensReady != null;
+        int generation;
+        ThemeName themeName;
+        lock (_stateLock)
+        {
+            if (_tokenCache.TryGetValue(key, out var hit)) return hit;
+            generation = _generation;
+            themeName = _themeName;
+            if (background && !_warmLanguages.Contains(language))
+            {
+                Enqueue(new WorkItem(key, language, lines.ToArray(), generation));
+                return null;
+            }
+        }
 
-        var tokens = TokenizeCore(language, lines);
+        // A warm language, or synchronous mode. In background mode the worker may hold the
+        // engine for another language's first block; queue behind it rather than wait.
+        if (background)
+        {
+            if (!Monitor.TryEnter(_engineLock))
+            {
+                lock (_stateLock)
+                    Enqueue(new WorkItem(key, language, lines.ToArray(), generation));
+                return null;
+            }
+        }
+        else
+        {
+            Monitor.Enter(_engineLock);
+        }
+
+        List<SyntaxToken>[]? tokens;
+        try
+        {
+            EnsureEngine(generation, themeName);
+            tokens = TokenizeCore(language, lines);
+        }
+        finally
+        {
+            Monitor.Exit(_engineLock);
+        }
         if (tokens == null) return null;   // no grammar; GetGrammar caches that lookup itself
 
+        lock (_stateLock)
+        {
+            if (generation == _generation)
+                Store(key, tokens);
+        }
+        return tokens;
+    }
+
+    /// <summary>Caller holds _engineLock.</summary>
+    private void EnsureEngine(int generation, ThemeName themeName)
+    {
+        if (_engineGeneration == generation) return;
+        _options = new RegistryOptions(themeName);
+        _registry = new Registry(_options);
+        _theme = _registry.GetTheme();
+        _grammarCache.Clear();
+        _engineGeneration = generation;
+    }
+
+    /// <summary>Caller holds _stateLock.</summary>
+    private void Store(string key, List<SyntaxToken>[] tokens)
+    {
         if (_tokenCache.Count >= TokenCacheLimit) _tokenCache.Clear();
         _tokenCache[key] = tokens;
-        return tokens;
+    }
+
+    /// <summary>Caller holds _stateLock.</summary>
+    private void Enqueue(WorkItem item)
+    {
+        if (!_queuedKeys.Add(item.Key)) return;   // already on its way
+        _queue.Enqueue(item);
+        if (_workerRunning) return;
+        _workerRunning = true;
+        Task.Run(DrainQueue);
+    }
+
+    /// <summary>
+    /// One worker at a time, so the first blocks of a document go through in order and the
+    /// engine is only ever built once.
+    /// </summary>
+    private void DrainQueue()
+    {
+        bool produced = false;
+        while (true)
+        {
+            WorkItem item;
+            ThemeName themeName;
+            lock (_stateLock)
+            {
+                if (_queue.Count == 0)
+                {
+                    _workerRunning = false;
+                    break;
+                }
+                item = _queue.Dequeue();
+                if (item.Generation != _generation) continue;   // a theme change overtook it
+                themeName = _themeName;
+            }
+
+            List<SyntaxToken>[]? tokens = null;
+            try
+            {
+                lock (_engineLock)
+                {
+                    EnsureEngine(item.Generation, themeName);
+                    tokens = TokenizeCore(item.Language, item.Lines);
+                }
+            }
+            catch (Exception)
+            {
+                // Leave the block uncoloured here. The language is still marked warm below, so the
+                // next parse runs it synchronously and a fault surfaces there, as it always did.
+            }
+
+            lock (_stateLock)
+            {
+                if (item.Generation != _generation) continue;
+                _queuedKeys.Remove(item.Key);
+                _warmLanguages.Add(item.Language);
+                if (tokens != null)
+                {
+                    Store(item.Key, tokens);
+                    produced = true;
+                }
+            }
+        }
+
+        // Once per drain, not per block: a document opening with many code blocks gets one
+        // re-parse when they are all done rather than one per block.
+        if (produced)
+            TokensReady?.Invoke();
     }
 
     /// <summary>
@@ -138,7 +314,7 @@ internal class SyntaxHighlighter
     private int ResolveColor(IList<string> scopes)
     {
         int fg = 0;
-        foreach (var themeRule in _theme.Match(scopes))
+        foreach (var themeRule in _theme!.Match(scopes))
         {
             if (themeRule.foreground > 0)
             {
@@ -149,7 +325,7 @@ internal class SyntaxHighlighter
 
         if (fg == 0) return 0;
 
-        string? hex = _theme.GetColor(fg);
+        string? hex = _theme!.GetColor(fg);
         if (hex == null) return 0;
 
         return ParseHexColor(hex);
@@ -182,9 +358,9 @@ internal class SyntaxHighlighter
         {
             try
             {
-                string? scope = _options.GetScopeByExtension(ext);
+                string? scope = _options!.GetScopeByExtension(ext);
                 if (scope != null)
-                    grammar = _registry.LoadGrammar(scope);
+                    grammar = _registry!.LoadGrammar(scope);
             }
             catch (Exception)
             {
@@ -196,9 +372,9 @@ internal class SyntaxHighlighter
         {
             try
             {
-                string? scope = _options.GetScopeByLanguageId(language);
+                string? scope = _options!.GetScopeByLanguageId(language);
                 if (scope != null)
-                    grammar = _registry.LoadGrammar(scope);
+                    grammar = _registry!.LoadGrammar(scope);
             }
             catch (Exception)
             {

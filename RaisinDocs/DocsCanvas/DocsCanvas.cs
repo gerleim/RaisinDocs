@@ -954,6 +954,16 @@ public partial class DocsCanvas : FrameworkElement, IMinimapDataProvider, IDocsC
         _contextMenuHandler = new ContextMenuHandler(this, (IDocumentServices)this, (ISpellCheckAccess)this);
         _indentationHandler = new IndentationHandler((IDocumentServices)this, (IParsedContentServices)this);
         _hoverImageHandler = new HoverImageHandler((IParsedContentServices)this, (IImageServices)this, (INavigationServices)this, (ILayoutDataServices)this, (IScrollServices)this, (IRenderingServices)this, (IDocumentServices)this, this);
+
+        // A code block in a language the highlighter has not warmed up yet parses uncoloured,
+        // and its tokens arrive from the highlighter's worker. They change colours, not widths,
+        // so the re-layout this triggers moves nothing.
+        _syntaxHighlighter.TokensReady = () => Dispatcher.InvokeAsync(() =>
+        {
+            InvalidateLayout();
+            Minimap?.InvalidateVisual();
+        });
+
         Focusable = true;
         FocusVisualStyle = null;
         SnapsToDevicePixels = true;
