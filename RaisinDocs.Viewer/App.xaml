@@ -6,7 +6,7 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
-                <ResourceDictionary Source="pack://application:,,,/Raisin.WPF.Base;component/Themes/SharedTheme.xaml" />
+                <ResourceDictionary Source="pack://application:,,,/Raisin.WPF.Base;component/Themes/SharedThemeCore.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <!-- ═══ Menu System: Dark Theme ═══ -->
