@@ -824,7 +824,8 @@ public class Document
 
     /// <summary>
     /// Trims one line: its indent unless the indent means something, and its trailing
-    /// whitespace down to nothing, or to the two spaces of a hard break.
+    /// whitespace down to nothing, or to the two spaces of a hard break. Whether the line
+    /// breaks is kept either way.
     /// </summary>
     private static string TrimLine(string line, Func<string, bool>? hasSignificantLeading, out int leadingRemoved)
     {
@@ -837,7 +838,21 @@ public class Document
         }
 
         string trimmedEnd = result.TrimEnd();
-        return result.Length - trimmedEnd.Length >= 2 ? trimmedEnd + "  " : trimmedEnd;
+        // Only spaces right at the end make a break: tabs, or spaces before a tab, do not.
+        int trailingSpaces = result.Length - result.TrimEnd(' ').Length;
+        if (trailingSpaces >= 2) return trimmedEnd + "  ";
+        // A "\" left at the end would become a break; whitespace after it made it text. One
+        // space keeps it text.
+        if (trimmedEnd.Length < result.Length && EndsInOddBackslashes(trimmedEnd)) return trimmedEnd + " ";
+        return trimmedEnd;
+    }
+
+    private static bool EndsInOddBackslashes(string text)
+    {
+        int count = 0;
+        for (int i = text.Length - 1; i >= 0 && text[i] == '\\'; i--)
+            count++;
+        return count % 2 == 1;
     }
 
     public bool NormalizeAdjacentMarkers(int startBlock, int endBlock, Func<string, string> normalize, Func<string, int>? isFenceLine = null)
@@ -925,18 +940,12 @@ public class Document
             if (insideFence != null && insideFence.Contains(i))
                 continue;
             // Per line, matching TrimWhitespace: a merged paragraph is several lines in one block.
+            // Asks TrimLine itself, so the button is enabled exactly when trimming would change
+            // something.
             foreach (var text in _blocks[i].ToString().Split('\n'))
             {
-                if (text.Length > 0 && (text[0] == ' ' || text[0] == '\t')
-                    && (hasSignificantLeading == null || !hasSignificantLeading(text)))
+                if (TrimLine(text, hasSignificantLeading, out _) != text)
                     return true;
-                if (text.Length > 0 && text[^1] == ' ')
-                {
-                    string trimmedEnd = text.TrimEnd();
-                    int trailing = text.Length - trimmedEnd.Length;
-                    if (trailing != 2)
-                        return true;
-                }
             }
         }
         return false;

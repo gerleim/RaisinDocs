@@ -914,6 +914,34 @@ public class DocumentTests
         doc.GetBlockText(1).Should().Be("world");
     }
 
+    // --- B1: trimming neither makes a hard break nor loses one ---
+
+    [Theory]
+    [InlineData("foo\\ ", "foo\\ ")]      // a literal "\" before a space: trimmed to "foo\" it would break
+    [InlineData("foo\\   ", "foo\\  ")]   // the spaces are the break; the "\" before them is text
+    [InlineData("foo\\\\ ", "foo\\\\")]   // an escaped backslash breaks nothing
+    [InlineData("foo\t\t", "foo")]        // tabs are not a break: only spaces count
+    [InlineData("foo \t", "foo")]
+    [InlineData("foo\t  ", "foo  ")]      // ends in two spaces: a break
+    public void TrimWhitespace_KeepsWhetherTheLineBreaks(string line, string expected)
+    {
+        var doc = new Document();
+        doc.SetText(line + "\nbar");
+
+        doc.TrimWhitespace(0, doc.BlockCount - 1);
+
+        doc.GetBlockText(0).Should().Be(expected);
+        doc.HasTrimmableWhitespace(0, doc.BlockCount - 1).Should().BeFalse("trimming again would change nothing");
+    }
+
+    [Fact]
+    public void HasTrimmableWhitespace_SeesTrailingTabs()
+    {
+        var doc = new Document();
+        doc.SetText("foo\t\nbar");
+        doc.HasTrimmableWhitespace(0, doc.BlockCount - 1).Should().BeTrue();
+    }
+
     // --- NormalizeAdjacentMarkers ---
 
     [Fact]
